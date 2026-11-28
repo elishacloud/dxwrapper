@@ -8483,11 +8483,11 @@ inline HRESULT m_IDirectDrawSurfaceX::CopySurface(m_IDirectDrawSurfaceX* pSource
 					? pSourceSurface->surfaceDesc2.lPitch
 					: pSourceSurface->surfaceDesc2.dwWidth * pSourceSurface->surface.BitCount / 8;
 
-				hr = D3DXLoadSurfaceFromMemory(pSourceSurface->tmpSystemMem.Offscreen, surface.PaletteEntryArray, &SrcRect, pSourceSurface->surfaceDesc2.lpSurface, pSourceSurface->surface.Format, SrcPitch, pSourceSurface->surface.PaletteEntryArray, &SrcRect, D3DX_FILTER_NONE, 0);
+				hr = LoadSurfaceFromMemory(pSourceSurface->tmpSystemMem.Offscreen, surface.PaletteEntryArray, SrcRect, pSourceSurface->surfaceDesc2.lpSurface, pSourceSurface->surface.Format, SrcPitch, pSourceSurface->surface.PaletteEntryArray);
 			}
 			else if (pSourceSurface->IsUsingEmulation())
 			{
-				hr = D3DXLoadSurfaceFromMemory(pSourceSurface->tmpSystemMem.Offscreen, surface.PaletteEntryArray, &SrcRect, pSourceSurface->surface.emu->pBits, pSourceSurface->surface.emu->Format, pSourceSurface->surface.emu->Pitch, pSourceSurface->surface.PaletteEntryArray, &SrcRect, D3DX_FILTER_NONE, 0);
+				hr = LoadSurfaceFromMemory(pSourceSurface->tmpSystemMem.Offscreen, surface.PaletteEntryArray, SrcRect, pSourceSurface->surface.emu->pBits, pSourceSurface->surface.emu->Format, pSourceSurface->surface.emu->Pitch, pSourceSurface->surface.PaletteEntryArray);
 			}
 			else
 			{
@@ -9369,7 +9369,7 @@ HRESULT m_IDirectDrawSurfaceX::CopyToDrawTexture(LPRECT lpDestRect, D3DCOLOR RGB
 	return DD_OK;
 }
 
-HRESULT m_IDirectDrawSurfaceX::LoadSurfaceFromMemory(LPDIRECT3DSURFACE9 pDestSurface, const RECT& Rect, LPCVOID pSrcMemory, D3DFORMAT SrcFormat, UINT SrcPitch)
+HRESULT m_IDirectDrawSurfaceX::LoadSurfaceFromMemory(LPDIRECT3DSURFACE9 pDestSurface, const PALETTEENTRY* pDestPalette, const RECT& Rect, LPCVOID pSrcMemory, D3DFORMAT SrcFormat, UINT SrcPitch, const PALETTEENTRY* pSrcPalette)
 {
 	if (!pDestSurface)
 	{
@@ -9391,48 +9391,49 @@ HRESULT m_IDirectDrawSurfaceX::LoadSurfaceFromMemory(LPDIRECT3DSURFACE9 pDestSur
 		return DDERR_GENERIC;
 	}
 
+	// Validate rectangle dimensions
+	if (Rect.left < 0 || Rect.top < 0 ||
+		Rect.right > (LONG)Desc.Width || Rect.bottom > (LONG)Desc.Height ||
+		Rect.left >= Rect.right || Rect.top >= Rect.bottom)
+	{
+		LOG_LIMIT(100, __FUNCTION__ << " Error: invalid rectangle dimensions!");
+		return DDERR_INVALIDRECT;
+	}
+
 	// Ensure bit counts match for manual copy
 	const UINT SrcBitCount = GetBitCount(SrcFormat);
 	const UINT DestBitCount = GetBitCount(Desc.Format);
 
-	if (SrcBitCount == DestBitCount && !(Desc.Usage & D3DUSAGE_RENDERTARGET) && (SrcFormat == Desc.Format || GetFailoverFormat(SrcFormat) == Desc.Format))
+	while (pSrcPalette == pDestPalette &&
+		SrcBitCount == DestBitCount &&
+		(SrcBitCount == 8 || SrcBitCount == 16 || SrcBitCount == 24 || SrcBitCount == 32) &&
+		!(Desc.Usage & D3DUSAGE_RENDERTARGET) &&
+		(SrcFormat == Desc.Format || GetFailoverFormat(SrcFormat) == Desc.Format))
 	{
-		// Lock destination surface
-		D3DLOCKED_RECT LockedRect = {};
-		if (FAILED(pDestSurface->LockRect(&LockedRect, nullptr, 0)))
+		// Calculate bytes per pixel
+		const UINT BytesPerPixel = SrcBitCount / 8;
+		const UINT RequiredPitch = (Rect.right - Rect.left) * BytesPerPixel;
+
+		if (SrcPitch < RequiredPitch)
 		{
-			LOG_LIMIT(100, __FUNCTION__ << " Error: failed to lock destination surface!");
+			LOG_LIMIT(100, __FUNCTION__ << " Error: source pitch is too small!");
 			return DDERR_GENERIC;
 		}
 
-		// Calculate bytes per pixel
-		const LONG BytesPerPixel = SrcBitCount / 8;
-
-		// Validate rectangle dimensions
-		if (Rect.left < 0 || Rect.top < 0 ||
-			Rect.right >(LONG)Desc.Width || Rect.bottom >(LONG)Desc.Height)
+		// Lock destination surface
+		D3DLOCKED_RECT LockedRect = {};
+		if (FAILED(pDestSurface->LockRect(&LockedRect, nullptr, 0)) || !LockedRect.pBits)
 		{
-			LOG_LIMIT(100, __FUNCTION__ << " Error: invalid rectangle dimensions!");
-			pDestSurface->UnlockRect();
-			return DDERR_INVALIDRECT;
+			LOG_LIMIT(100, __FUNCTION__ << " Warning: failed to lock destination surface!");
+			break;
 		}
 
 		// Calculate source and destination buffers
 		const BYTE* SrcBuffer = (const BYTE*)pSrcMemory + (SrcPitch * Rect.top) + (BytesPerPixel * Rect.left);
 		BYTE* DestBuffer = (BYTE*)LockedRect.pBits + (LockedRect.Pitch * Rect.top) + (BytesPerPixel * Rect.left);
 
-		// Check dest buffer
-		if (!DestBuffer || !SrcBuffer)
-		{
-			LOG_LIMIT(100, __FUNCTION__ << " Error: source or destination buffer is null!");
-			pDestSurface->UnlockRect();
-			return DDERR_GENERIC;
-		}
-
 		// Calculate copy pitch and height
-		const LONG CopyPitch = (Rect.right - Rect.left) == (LONG)Desc.Width
-			? min(LockedRect.Pitch, (INT)SrcPitch)
-			: (Rect.right - Rect.left) * BytesPerPixel;
+		const LONG CopyPitch = (Rect.right - Rect.left) * BytesPerPixel;
 		const LONG CopyHeight = Rect.bottom - Rect.top;
 
 		// Copy surface data row by row
@@ -9445,17 +9446,17 @@ HRESULT m_IDirectDrawSurfaceX::LoadSurfaceFromMemory(LPDIRECT3DSURFACE9 pDestSur
 
 		// Unlock destination surface
 		pDestSurface->UnlockRect();
-	}
-	else
-	{
-		LOG_LIMIT(100, __FUNCTION__ << " Warning: using slower D3DXLoadSurfaceFromMemory for copy: " << SrcFormat << "->" << Desc.Format);
 
-		// Use D3DXLoadSurfaceFromMemory for format conversion
-		if (FAILED(D3DXLoadSurfaceFromMemory(pDestSurface, nullptr, &Rect, pSrcMemory, SrcFormat, SrcPitch, nullptr, &Rect, D3DX_FILTER_NONE, 0)))
-		{
-			LOG_LIMIT(100, __FUNCTION__ << " Error: could not copy surface using D3DXLoadSurfaceFromMemory!");
-			return DDERR_GENERIC;
-		}
+		return DD_OK;
+	}
+
+	LOG_LIMIT(100, __FUNCTION__ << " Warning: using slower D3DXLoadSurfaceFromMemory for copy: " << SrcFormat << " -> " << Desc.Format);
+
+	// Use D3DXLoadSurfaceFromMemory for format conversion
+	if (FAILED(D3DXLoadSurfaceFromMemory(pDestSurface, pDestPalette, &Rect, pSrcMemory, SrcFormat, SrcPitch, pSrcPalette, &Rect, D3DX_FILTER_NONE, 0)))
+	{
+		LOG_LIMIT(100, __FUNCTION__ << " Error: could not copy surface using D3DXLoadSurfaceFromMemory!");
+		return DDERR_GENERIC;
 	}
 
 	return DD_OK;
