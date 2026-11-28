@@ -88,7 +88,6 @@ namespace {
 
 	struct DX_INDEX_BUFFER {
 		const DWORD MaxCount;
-		DWORD Size = 0;
 		LPDIRECT3DINDEXBUFFER9 Buffer = nullptr;
 		DX_INDEX_BUFFER(DWORD MaxCount) : MaxCount(MaxCount) {}
 	};
@@ -138,6 +137,8 @@ namespace {
 	LPDIRECT3DPIXELSHADER9 gammaPixelShader = nullptr;
 
 	std::unordered_map<DWORD, LPDIRECT3DVERTEXDECLARATION9> vertexDeclaration;
+
+	constexpr DWORD BufferMinChunkSize = 2048;
 	std::unordered_map<DWORD, DX_VERTEX_BUFFER> VertexBuffer;
 
 	DWORD* FixUpVertexShaderSrc[] = {
@@ -155,18 +156,17 @@ namespace {
 	LPDIRECT3DVERTEXSHADER9 fixupMultiStageVertexShader[std::size(FixUpMultiStageVertexShaderSrc)] = {};
 
 	constexpr UINT IndexBufferRotationSize = 2;
-	constexpr DWORD IndexBufferMinChunkSize = 512;
 	struct {
 		std::vector<DX_INDEX_BUFFER> IndexBuffer = {
-			//DX_INDEX_BUFFER(128),
-			//DX_INDEX_BUFFER(256),
-			//DX_INDEX_BUFFER(512),
-			//DX_INDEX_BUFFER(1024),
-			//DX_INDEX_BUFFER(2048),
-			//DX_INDEX_BUFFER(4096),
-			//DX_INDEX_BUFFER(8192),
-			//DX_INDEX_BUFFER(16384),
-			//DX_INDEX_BUFFER(32768),
+			DX_INDEX_BUFFER(128),
+			DX_INDEX_BUFFER(256),
+			DX_INDEX_BUFFER(512),
+			DX_INDEX_BUFFER(1024),
+			DX_INDEX_BUFFER(2048),
+			DX_INDEX_BUFFER(4096),
+			DX_INDEX_BUFFER(8192),
+			DX_INDEX_BUFFER(16384),
+			DX_INDEX_BUFFER(32768),
 			DX_INDEX_BUFFER(D3DMAXNUMVERTICES)
 		};
 	} Layer[IndexBufferRotationSize];
@@ -3535,8 +3535,9 @@ LPDIRECT3DVERTEXBUFFER9 m_IDirectDrawX::GetVertexBuffer(DWORD FVF, UINT Length, 
 	if (!Buffer)
 	{
 		const DWORD NewFVF = (FVF & D3DFVF_RESERVED1) ? 0 : FVF;
+		const DWORD CreationSize = ((Length + BufferMinChunkSize - 1) / BufferMinChunkSize) * BufferMinChunkSize;
 
-		HRESULT hr = d3d9Device->CreateVertexBuffer(Length, D3DUSAGE_DYNAMIC, NewFVF, D3DPOOL_DEFAULT, &Buffer, nullptr);
+		HRESULT hr = d3d9Device->CreateVertexBuffer(CreationSize, D3DUSAGE_DYNAMIC, NewFVF, D3DPOOL_DEFAULT, &Buffer, nullptr);
 
 		if (FAILED(hr))
 		{
@@ -3544,7 +3545,7 @@ LPDIRECT3DVERTEXBUFFER9 m_IDirectDrawX::GetVertexBuffer(DWORD FVF, UINT Length, 
 			return nullptr;
 		}
 
-		Size = Length;
+		Size = CreationSize;
 	}
 
 	// Store data in buffer
@@ -3581,13 +3582,13 @@ LPDIRECT3DINDEXBUFFER9 m_IDirectDrawX::GetIndexBuffer(LPWORD lpwIndices, DWORD d
 	{
 		if (dwIndexCount <= entry.MaxCount)
 		{
-			return GetIndexBufferX(lpwIndices, dwIndexCount, entry.Size, entry.MaxCount, entry.Buffer);
+			return GetIndexBufferX(lpwIndices, dwIndexCount, entry.MaxCount, entry.Buffer);
 		}
 	}
 	return nullptr;
 }
 
-inline LPDIRECT3DINDEXBUFFER9 m_IDirectDrawX::GetIndexBufferX(LPWORD lpwIndices, DWORD dwIndexCount, DWORD& IndexBufferSize, const DWORD MaxBufferCount, LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer)
+inline LPDIRECT3DINDEXBUFFER9 m_IDirectDrawX::GetIndexBufferX(LPWORD lpwIndices, DWORD dwIndexCount, const DWORD MaxBufferCount, LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer)
 {
 	if (!lpwIndices)
 	{
@@ -3606,16 +3607,10 @@ inline LPDIRECT3DINDEXBUFFER9 m_IDirectDrawX::GetIndexBufferX(LPWORD lpwIndices,
 		return nullptr;
 	}
 
-	const DWORD IndexSize = dwIndexCount * sizeof(WORD);
-
 	HRESULT hr = D3D_OK;
-	if (!d3d9IndexBuffer || IndexSize > IndexBufferSize)
+	if (!d3d9IndexBuffer)
 	{
-		ReleaseD3D9IndexBuffer(d3d9IndexBuffer, IndexBufferSize);
-
-		const DWORD IndexCreationSize = MaxBufferCount == D3DMAXNUMVERTICES
-			? min(((IndexSize + IndexBufferMinChunkSize - 1) / IndexBufferMinChunkSize) * IndexBufferMinChunkSize, MaxBufferCount * sizeof(WORD))
-			: MaxBufferCount * sizeof(WORD);
+		const DWORD IndexCreationSize = MaxBufferCount * sizeof(WORD);
 
 		// Create in video memory and then use discard when locking to improve system performance
 		hr = d3d9Device->CreateIndexBuffer(IndexCreationSize, D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &d3d9IndexBuffer, nullptr);
@@ -3625,11 +3620,10 @@ inline LPDIRECT3DINDEXBUFFER9 m_IDirectDrawX::GetIndexBufferX(LPWORD lpwIndices,
 			LOG_LIMIT(100, __FUNCTION__ << " Error: failed to create index buffer: " << (D3DERR)hr << " Size: " << IndexCreationSize);
 			return nullptr;
 		}
-
-		IndexBufferSize = IndexCreationSize;
 	}
 
-	DWORD Flags = D3DLOCK_DISCARD | (Config.DdrawNoDrawBufferSysLock ? D3DLOCK_NOSYSLOCK : 0);
+	const DWORD Flags = D3DLOCK_DISCARD | (Config.DdrawNoDrawBufferSysLock ? D3DLOCK_NOSYSLOCK : 0);
+	const DWORD IndexSize = dwIndexCount * sizeof(WORD);
 
 	void* pData = nullptr;
 	hr = d3d9IndexBuffer->Lock(0, IndexSize, &pData, Flags);
@@ -4882,21 +4876,6 @@ void m_IDirectDrawX::ReleaseD3D9VertexBuffer(LPDIRECT3DVERTEXBUFFER9& d3d9Vertex
 	}
 }
 
-void m_IDirectDrawX::ReleaseD3D9IndexBuffer(LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer, DWORD& IndexBufferSize)
-{
-	// Release index buffer
-	if (d3d9IndexBuffer)
-	{
-		ULONG ref = d3d9IndexBuffer->Release();
-		if (ref)
-		{
-			Logging::Log() << __FUNCTION__ << " (" << this << ")" << " Error: there is still a reference to 'd3d9IndexBuffer' " << ref;
-		}
-		d3d9IndexBuffer = nullptr;
-		IndexBufferSize = 0;
-	}
-}
-
 void m_IDirectDrawX::ReleaseAllD9Resources(bool BackupData, bool ResetInterface)
 {
 	// Remove render target and depth stencil surfaces
@@ -4971,12 +4950,21 @@ void m_IDirectDrawX::ReleaseAllD9Resources(bool BackupData, bool ResetInterface)
 		ReleaseD3D9VertexBuffer(entry.second.Buffer, entry.second.Size);
 	}
 
-	// Release index buffer
+	// Release index buffers
 	for (UINT x = 0; x < IndexBufferRotationSize; x++)
 	{
 		for (auto& entry : Layer[x].IndexBuffer)
 		{
-			ReleaseD3D9IndexBuffer(entry.Buffer, entry.Size);
+			if (entry.Buffer)
+			{
+				Logging::LogDebug() << __FUNCTION__ << " Releasing Direct3D9 index buffer";
+				ULONG ref = entry.Buffer->Release();
+				if (ref)
+				{
+					Logging::Log() << __FUNCTION__ << " Error: there is still a reference to 'd3d9IndexBuffer' " << ref;
+				}
+				entry.Buffer = nullptr;
+			}
 		}
 	}
 
@@ -5028,7 +5016,7 @@ void m_IDirectDrawX::ReleaseAllD9Resources(bool BackupData, bool ResetInterface)
 		gammaPixelShader = nullptr;
 	}
 
-	// Release vertex declaration
+	// Release vertex declarations
 	for (auto& entry : vertexDeclaration)
 	{
 		if (entry.second)
@@ -5058,7 +5046,7 @@ void m_IDirectDrawX::ReleaseAllD9Resources(bool BackupData, bool ResetInterface)
 		}
 	}
 
-	// Release fixup multi-stage vertex shader
+	// Release fixup multi-stage vertex shaders
 	for (auto& entry : fixupMultiStageVertexShader)
 	{
 		if (entry)

@@ -93,7 +93,6 @@ private:
 	void Clear3DSurfaceFlag();
 	void ResetAllSurfaceDisplay();
 	void ReleaseD3D9VertexBuffer(LPDIRECT3DVERTEXBUFFER9& d3d9VertexBuffer, DWORD& VertexBufferSize);
-	void ReleaseD3D9IndexBuffer(LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer, DWORD& IndexBufferSize);
 	void ReleaseAllD9Resources(bool BackupData, bool ResetInterface);
 	void ReleaseD9Device();
 	void ReleaseD9Object();
@@ -249,7 +248,7 @@ public:
 	LPDIRECT3DVERTEXSHADER9 GetMultiStageFixupVertexShader(DWORD texStageCount);
 	LPDIRECT3DVERTEXBUFFER9 GetVertexBuffer(DWORD FVF, UINT Length, void* lpData);
 	LPDIRECT3DINDEXBUFFER9 GetIndexBuffer(LPWORD lpwIndices, DWORD dwIndexCount);
-	LPDIRECT3DINDEXBUFFER9 GetIndexBufferX(LPWORD lpwIndices, DWORD dwIndexCount, DWORD& IndexBufferSize, const DWORD MaxBufferCount, LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer);
+	LPDIRECT3DINDEXBUFFER9 GetIndexBufferX(LPWORD lpwIndices, DWORD dwIndexCount, const DWORD MaxBufferCount, LPDIRECT3DINDEXBUFFER9& d3d9IndexBuffer);
 	void GetMultiSampleTypeQuality(D3DMULTISAMPLE_TYPE& MaxSampleType, DWORD& QualityLevels) const;
 	void AfterDeviceCreation();
 	void Clear3DDeviceState(bool SetDefaultStateBlock);
