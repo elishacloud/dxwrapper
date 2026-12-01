@@ -782,6 +782,26 @@ void CONFIG::SetConfig()
 		LoopSleepTime = 30;
 	}
 
+	// Exception and heap management
+	switch (HandleExceptions)
+	{
+	default:
+	case 0:	// HandleExceptions disabled
+		HandleExceptions = 0;
+		break;
+	case 1:	// Rewrite code to nop
+	case 2:	// Skip code on error
+		break;
+	case 3:	// Use 9xheap emulation
+		HandleExceptions = 0;
+		Enable9xHeap = true;
+		break;
+	case 4:	// Disable exception and heap management
+		HandleExceptions = 0;
+		DisableHeapManagement = true;
+		break;
+	}
+
 	// Verify DirectSoundControl options
 	EnableDsoundWrapper = (EnableDsoundWrapper || DSoundCtrl || IsSet(DsoundHookSystem32));
 	if (EnableDsoundWrapper)

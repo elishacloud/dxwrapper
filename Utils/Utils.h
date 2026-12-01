@@ -21,6 +21,8 @@ namespace Utils
 	EXPORT_OUT_WRAPPED_PROC(CreateFileA, unused);
 	EXPORT_OUT_WRAPPED_PROC(VirtualAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapAlloc, unused);
+	EXPORT_OUT_WRAPPED_PROC(HeapFree, unused);
+	EXPORT_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapSize, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceFrequency, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceCounter, unused);
@@ -55,6 +57,8 @@ namespace Utils
 	HANDLE WINAPI kernel_CreateFileA(LPCSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile);
 	LPVOID WINAPI kernel_VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect);
 	LPVOID WINAPI kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes);
+	BOOL WINAPI kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
+	LPVOID WINAPI kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
 	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 	bool InitUpTimeOffsets();
 	BOOL WINAPI kernel_QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);

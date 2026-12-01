@@ -75,8 +75,10 @@ typedef BOOL(WINAPI *CreateProcessAFunc)(LPCSTR lpApplicationName, LPSTR lpComma
 typedef HANDLE(WINAPI* CreateThreadProc)(LPSECURITY_ATTRIBUTES lpThreadAttributes, SIZE_T dwStackSize, LPTHREAD_START_ROUTINE lpStartAddress, LPVOID lpParameter, DWORD dwCreationFlags, LPDWORD lpThreadId);
 typedef HANDLE(WINAPI* CreateFileAProc)(LPCSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile);
 typedef LPVOID(WINAPI* VirtualAllocProc)(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect);
-typedef LPVOID(WINAPI* HeapAllocProc)(HANDLE, DWORD, SIZE_T);
-typedef SIZE_T(WINAPI* HeapSizeProc)(HANDLE, DWORD, LPCVOID);
+typedef LPVOID(WINAPI* HeapAllocProc)(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes);
+typedef BOOL(WINAPI* HeapFreeProc)(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
+typedef LPVOID(WINAPI* HeapReAllocProc)(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
+typedef SIZE_T(WINAPI* HeapSizeProc)(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 typedef BOOL(WINAPI *CreateProcessWProc)(LPCWSTR lpApplicationName, LPWSTR lpCommandLine, LPSECURITY_ATTRIBUTES lpProcessAttributes, LPSECURITY_ATTRIBUTES lpThreadAttributes, BOOL bInheritHandles, DWORD dwCreationFlags,
 	LPVOID lpEnvironment, LPCWSTR lpCurrentDirectory, LPSTARTUPINFOW lpStartupInfo, LPPROCESS_INFORMATION lpProcessInformation);
 typedef BOOL(WINAPI* QueryPerformanceFrequencyProc)(LARGE_INTEGER* lpFrequency);
@@ -135,6 +137,9 @@ namespace Utils
 	INITIALIZE_OUT_WRAPPED_PROC(CreateFileA, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(VirtualAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapAlloc, unused);
+	INITIALIZE_OUT_WRAPPED_PROC(HeapValidate, unused);
+	INITIALIZE_OUT_WRAPPED_PROC(HeapFree, unused);
+	INITIALIZE_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapSize, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(QueryPerformanceFrequency, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(QueryPerformanceCounter, unused);
@@ -155,10 +160,11 @@ namespace Utils
 	constexpr uint64_t PerformanceFrequency_cap = 0xFFFFFFFF;
 
 	// Function declarations
+	bool CheckHeapMem(HANDLE hHeap, LPCVOID lpMem);
 	ULONGLONG GetTickCount64_Emulated();
 	void InitializeASI(HMODULE hModule);
 	void FindFiles(WIN32_FIND_DATAW*);
-	void *memmem(const void *l, size_t l_len, const void *s, size_t s_len);
+	void* memmem(const void* l, size_t l_len, const void* s, size_t s_len);
 	LRESULT CALLBACK WndProcFilter(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	bool IsRectTopBelowMonitor(HWND hWnd, RECT& rect);
 }
@@ -661,10 +667,42 @@ LPVOID WINAPI Utils::kernel_VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD 
 	return VirtualAlloc(lpAddress, dwSize, flAllocationType, flProtect);
 }
 
+bool Utils::CheckHeapMem(HANDLE hHeap, LPCVOID lpMem)
+{
+	if (!lpMem)
+	{
+		return false;
+	}
+
+	MEMORY_BASIC_INFORMATION mbi = {};
+
+	if (!VirtualQuery(lpMem, &mbi, sizeof(mbi)))
+	{
+		return false;
+	}
+
+	if (mbi.State != MEM_COMMIT)
+	{
+		return false;
+	}
+
+	if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))
+	{
+		return false;
+	}
+
+	__try
+	{
+		return HeapValidate(hHeap, 0, lpMem) != FALSE;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		return false;
+	}
+}
+
 LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes)
 {
-	//Logging::LogDebug() << __FUNCTION__ " " << " hHeap: " << hHeap << " dwFlags: " << Logging::hex(dwFlags) << " lpMem: " << lpMem;
-
 	DEFINE_STATIC_PROC_ADDRESS(HeapAllocProc, HeapAlloc, HeapAlloc_out);
 
 	if (!HeapAlloc)
@@ -672,41 +710,120 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 		return nullptr;
 	}
 
-	SIZE_T NewBytes = dwBytes + dwBytes / 16;
-	NewBytes += NewBytes % 16;
-
-	if (dwBytes > 128 * 512 && NewBytes < 0x7FFF8)
+	// Don't modify zero-byte allocations
+	if (!dwBytes)
 	{
-		LPVOID ret = HeapAlloc(hHeap, dwFlags, NewBytes);
-		if (ret)
-		{
-			return ret;
-		}
+		return HeapAlloc(hHeap, dwFlags, dwBytes);
 	}
 
-	// Call the original HeapSize function
-	return HeapAlloc(hHeap, dwFlags, dwBytes);
+	// Calculate the amount of extra memory to add
+	SIZE_T ExtraBytes = dwBytes / 16;
+	ExtraBytes = (ExtraBytes + 15) & ~SIZE_T(15);
+
+	// Always add ExtraBytes to the end
+	if (dwBytes > SIZE_MAX - ExtraBytes)
+	{
+		return HeapAlloc(hHeap, dwFlags, dwBytes);
+	}
+
+	SIZE_T NewBytes = dwBytes + ExtraBytes;
+
+	DWORD AllocFlags = dwFlags & ~HEAP_GENERATE_EXCEPTIONS;
+
+	LPVOID RealPointer = HeapAlloc(hHeap, AllocFlags, NewBytes);
+
+	if (!RealPointer)
+	{
+		return HeapAlloc(hHeap, dwFlags, dwBytes);
+	}
+	return RealPointer;
+}
+
+BOOL WINAPI Utils::kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem)
+{
+	DEFINE_STATIC_PROC_ADDRESS(HeapFreeProc, HeapFree, HeapFree_out);
+
+	if (!HeapFree)
+	{
+		return FALSE;
+	}
+
+	if (!lpMem)
+	{
+		return HeapFree(hHeap, dwFlags, lpMem);
+	}
+
+	if (!CheckHeapMem(hHeap, lpMem))
+	{
+		return FALSE;
+	}
+
+	return HeapFree(hHeap, dwFlags, lpMem);
+}
+
+LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes)
+{
+	DEFINE_STATIC_PROC_ADDRESS(HeapReAllocProc, HeapReAlloc, HeapReAlloc_out);
+
+	if (!HeapReAlloc)
+	{
+		return nullptr;
+	}
+
+	// Don't modify zero-byte allocations
+	if (!lpMem || !dwBytes)
+	{
+		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
+	}
+
+	if (!CheckHeapMem(hHeap, lpMem))
+	{
+		return nullptr;
+	}
+
+	// Calculate the amount of extra memory to add
+	SIZE_T ExtraBytes = dwBytes / 16;
+	ExtraBytes = (ExtraBytes + 15) & ~SIZE_T(15);
+
+	// Always add ExtraBytes to the end
+	if (dwBytes > SIZE_MAX - ExtraBytes)
+	{
+		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
+	}
+
+	SIZE_T NewBytes = dwBytes + ExtraBytes;
+
+	DWORD AllocFlags = dwFlags & ~HEAP_GENERATE_EXCEPTIONS;
+
+	LPVOID RealPointer = HeapReAlloc(hHeap, AllocFlags, lpMem, NewBytes);
+
+	if (!RealPointer)
+	{
+		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
+	}
+
+	return RealPointer;
 }
 
 SIZE_T WINAPI Utils::kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem)
 {
-	//Logging::LogDebug() << __FUNCTION__ " " << " hHeap: " << hHeap << " dwFlags: " << Logging::hex(dwFlags) << " lpMem: " << lpMem;
-
 	DEFINE_STATIC_PROC_ADDRESS(HeapSizeProc, HeapSize, HeapSize_out);
 
 	if (!HeapSize)
 	{
-		return (SIZE_T)-1;
+		return SIZE_T(-1);
 	}
 
-	// Validate hHeap
-	if (!HeapValidate(hHeap, 0, lpMem))
+	if (!lpMem)
 	{
-		Logging::Log() << __FUNCTION__ << " Error: Invalid heap handle!";
-		return (SIZE_T)-1;
+		return HeapSize(hHeap, dwFlags, lpMem);
 	}
 
-	// Call the original HeapSize function
+	if (!CheckHeapMem(hHeap, lpMem))
+	{
+		return SIZE_T(-1);
+	}
+
 	return HeapSize(hHeap, dwFlags, lpMem);
 }
 

@@ -243,7 +243,7 @@ LONG WINAPI Utils::VectoredExceptionHandler(EXCEPTION_POINTERS* ExceptionInfo)
 					}
 
 					DWORD oldProtect = 0;
-					if (Config.HandleExceptions == 2 || Config.HandleExceptions == 3)
+					if (Config.HandleExceptions == 2)
 					{
 						ExceptionInfo->ContextRecord->Eip += instrLen;
 						LOG_FORMAT_LIMIT(100, __FUNCTION__ " Skipping instruction and continuing execution.");
