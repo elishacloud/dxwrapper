@@ -137,7 +137,6 @@ namespace Utils
 	INITIALIZE_OUT_WRAPPED_PROC(CreateFileA, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(VirtualAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapAlloc, unused);
-	INITIALIZE_OUT_WRAPPED_PROC(HeapValidate, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapFree, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapSize, unused);
@@ -781,28 +780,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 		return nullptr;
 	}
 
-	// Calculate the amount of extra memory to add
-	SIZE_T ExtraBytes = dwBytes / 16;
-	ExtraBytes = (ExtraBytes + 15) & ~SIZE_T(15);
-
-	// Always add ExtraBytes to the end
-	if (dwBytes > SIZE_MAX - ExtraBytes)
-	{
-		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
-	}
-
-	SIZE_T NewBytes = dwBytes + ExtraBytes;
-
-	DWORD AllocFlags = dwFlags & ~HEAP_GENERATE_EXCEPTIONS;
-
-	LPVOID RealPointer = HeapReAlloc(hHeap, AllocFlags, lpMem, NewBytes);
-
-	if (!RealPointer)
-	{
-		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
-	}
-
-	return RealPointer;
+	return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
 }
 
 SIZE_T WINAPI Utils::kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem)
