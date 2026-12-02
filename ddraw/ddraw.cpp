@@ -821,6 +821,7 @@ void InitDDraw()
 					if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
 					if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
 					if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
+					if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapValidate"), "HeapValidate", Utils::kernel_HeapValidate);
 				}
 			}
 		}

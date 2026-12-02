@@ -24,6 +24,7 @@ namespace Utils
 	EXPORT_OUT_WRAPPED_PROC(HeapFree, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapSize, unused);
+	EXPORT_OUT_WRAPPED_PROC(HeapValidate, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceFrequency, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceCounter, unused);
 	EXPORT_OUT_WRAPPED_PROC(GetTickCount, unused);
@@ -60,6 +61,7 @@ namespace Utils
 	BOOL WINAPI kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
 	LPVOID WINAPI kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
 	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
+	BOOL WINAPI kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 	bool InitUpTimeOffsets();
 	BOOL WINAPI kernel_QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);
 	BOOL WINAPI kernel_QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount);

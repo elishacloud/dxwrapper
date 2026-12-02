@@ -220,15 +220,41 @@ LONG WINAPI Utils::VectoredExceptionHandler(EXCEPTION_POINTERS* ExceptionInfo)
 						strcpy_s(moduleName, "unknown");
 					}
 
-					LOG_FORMAT_LIMIT(100,
-						__FUNCTION__ " "
-						"Warning: Exception caught at address: %p "
-						"code: 0x%08X "
-						"module: %s",
-						faultAddr,
-						code,
-						moduleName
-					);
+					if (code == STATUS_ACCESS_VIOLATION && ExceptionInfo->ExceptionRecord->NumberParameters >= 2)
+					{
+						DWORD Operation = (DWORD)ExceptionInfo->ExceptionRecord->ExceptionInformation[0];
+						ULONG_PTR BadAddress = ExceptionInfo->ExceptionRecord->ExceptionInformation[1];
+
+						LOG_FORMAT_LIMIT(100,
+							__FUNCTION__ " "
+							"Warning: Exception caught at address: %p "
+							"code: 0x%08X "
+							"module: %s "
+							"operation: %u "
+							"bad address: %p "
+							"EIP: %p",
+							faultAddr,
+							code,
+							moduleName,
+							Operation,
+							(LPVOID)BadAddress,
+							(LPVOID)ExceptionInfo->ContextRecord->Eip
+						);
+					}
+					else
+					{
+						LOG_FORMAT_LIMIT(100,
+							__FUNCTION__ " "
+							"Warning: Exception caught at address: %p "
+							"code: 0x%08X "
+							"module: %s "
+							"EIP: %p",
+							faultAddr,
+							code,
+							moduleName,
+							(LPVOID)ExceptionInfo->ContextRecord->Eip
+						);
+					}
 				}
 				__except (EXCEPTION_EXECUTE_HANDLER) {}
 
