@@ -17,7 +17,6 @@
 #include "dinput8\dinput8External.h"
 #include "External\dinputto8\resource.h"
 #include "External\dinputto8\dinputto8.h"
-#include "IClassFactory\DXClassFactory.h"
 #include "Utils\Utils.h"
 
 namespace DinputWrapper
@@ -80,12 +79,12 @@ HRESULT WINAPI di_DirectInputCreateEx(HINSTANCE hinst, DWORD dwVersion, REFIID r
 	HRESULT hr = hresValidInstanceAndVersion(hinst, dwVersion);
 	if (SUCCEEDED(hr))
 	{
-		typename m_IDirectInputX::proxy_type* Proxy;
-		hr = di8_DirectInput8Create(hinst, 0x0800, m_IDirectInputX::proxy_iid, reinterpret_cast<LPVOID*>(&Proxy), nullptr);
+		typename m_IDirectInputX::proxy_type* Proxy = nullptr;
+		hr = di8_DirectInput8Create(hinst, 0x0800, m_IDirectInputX::GetCompatibleIID(riid), reinterpret_cast<LPVOID*>(&Proxy), nullptr);
 
 		if (SUCCEEDED(hr))
 		{
-			m_IDirectInputX* Interface = new m_IDirectInputX(Proxy);
+			m_IDirectInputX* Interface = new m_IDirectInputX(Proxy, riid);
 			Interface->SetVersion(dwVersion);
 
 			hr = Interface->QueryInterface(riid, lplpDD);
@@ -130,7 +129,7 @@ HRESULT WINAPI di_DllGetClassObject(IN REFCLSID rclsid, IN REFIID riid, OUT LPVO
 			return proxyHr;
 		}
 
-		wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputX>(proxyFactory);
+		wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputX>(proxyFactory);
 		if (!wrapperFactory)
 		{
 			proxyFactory->Release();
@@ -145,7 +144,7 @@ HRESULT WINAPI di_DllGetClassObject(IN REFCLSID rclsid, IN REFIID riid, OUT LPVO
 			return proxyHr;
 		}
 
-		wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputDeviceX>(proxyFactory);
+		wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputDeviceX>(proxyFactory);
 		if (!wrapperFactory)
 		{
 			proxyFactory->Release();

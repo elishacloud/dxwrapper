@@ -137,7 +137,7 @@ HRESULT WINAPI CoGetClassObjectHandle(REFCLSID rclsid, DWORD dwClsContext, LPVOI
 				return proxyHr;
 			}
 
-			ClassFactoryBase* wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputX>(proxyFactory);
+			ClassFactoryBase* wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputX>(proxyFactory);
 			if (!wrapperFactory)
 			{
 				proxyFactory->Release();
@@ -159,7 +159,7 @@ HRESULT WINAPI CoGetClassObjectHandle(REFCLSID rclsid, DWORD dwClsContext, LPVOI
 				return proxyHr;
 			}
 
-			ClassFactoryBase* wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputDeviceX>(proxyFactory);
+			ClassFactoryBase* wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputDeviceX>(proxyFactory);
 			if (!wrapperFactory)
 			{
 				proxyFactory->Release();
@@ -348,14 +348,14 @@ HRESULT WINAPI CoCreateInstanceHandle(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWOR
 		{
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			HRESULT hr = CoCreateInstance(CLSID_DirectInput8, pUnkOuter, dwClsContext, IID_IDirectInput8W, ppv);
+			HRESULT hr = CoCreateInstance(CLSID_DirectInput8, pUnkOuter, dwClsContext, m_IDirectInputX::GetCompatibleIID(riid), ppv);
 
 			if (FAILED(hr))
 			{
 				return hr;
 			}
 
-			m_IDirectInputX* pDirectInput = new (std::nothrow) m_IDirectInputX(reinterpret_cast<IDirectInput8W*>(*ppv));
+			m_IDirectInputX* pDirectInput = new (std::nothrow) m_IDirectInputX(reinterpret_cast<m_IDirectInputX::proxy_type*>(*ppv), riid);
 			if (!pDirectInput)
 			{
 				(reinterpret_cast<IDirectInput8W*>(*ppv))->Release();
@@ -376,14 +376,14 @@ HRESULT WINAPI CoCreateInstanceHandle(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWOR
 		{
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			HRESULT hr = CoCreateInstance(CLSID_DirectInputDevice8, pUnkOuter, dwClsContext, IID_IDirectInputDevice8W, ppv);
+			HRESULT hr = CoCreateInstance(CLSID_DirectInputDevice8, pUnkOuter, dwClsContext, m_IDirectInputDeviceX::GetCompatibleIID(riid), ppv);
 
 			if (FAILED(hr))
 			{
 				return hr;
 			}
 
-			m_IDirectInputDeviceX* pDirectInputDevice = new (std::nothrow) m_IDirectInputDeviceX(reinterpret_cast<IDirectInputDevice8W*>(*ppv));
+			m_IDirectInputDeviceX* pDirectInputDevice = new (std::nothrow) m_IDirectInputDeviceX(reinterpret_cast<m_IDirectInputDeviceX::proxy_type*>(*ppv), riid);
 			if (!pDirectInputDevice)
 			{
 				(reinterpret_cast<IDirectInputDevice8W*>(*ppv))->Release();
