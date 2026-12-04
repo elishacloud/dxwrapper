@@ -208,7 +208,7 @@ HRESULT WINAPI CoGetClassObjectHandle(REFCLSID rclsid, DWORD dwClsContext, LPVOI
 		{
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			ClassFactoryBase* wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInput8>(reinterpret_cast<IClassFactory*>(*ppv));
+			ClassFactoryBase* wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInput8>(reinterpret_cast<IClassFactory*>(*ppv));
 			if (!wrapperFactory)
 			{
 				(reinterpret_cast<IClassFactory*>(*ppv))->Release();
@@ -223,7 +223,7 @@ HRESULT WINAPI CoGetClassObjectHandle(REFCLSID rclsid, DWORD dwClsContext, LPVOI
 		{
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			ClassFactoryBase* wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputDevice8>(reinterpret_cast<IClassFactory*>(*ppv));
+			ClassFactoryBase* wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputDevice8>(reinterpret_cast<IClassFactory*>(*ppv));
 			if (!wrapperFactory)
 			{
 				(reinterpret_cast<IClassFactory*>(*ppv))->Release();
@@ -494,7 +494,7 @@ HRESULT WINAPI CoCreateInstanceHandle(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWOR
 
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			m_IDirectInput8* pDirectInput = new (std::nothrow) m_IDirectInput8(reinterpret_cast<IDirectInput8W*>(*ppv));
+			m_IDirectInput8* pDirectInput = new (std::nothrow) m_IDirectInput8(reinterpret_cast<m_IDirectInput8::proxy_type*>(*ppv), riid);
 			if (!pDirectInput)
 			{
 				(reinterpret_cast<IDirectInput8W*>(*ppv))->Release();
@@ -515,7 +515,7 @@ HRESULT WINAPI CoCreateInstanceHandle(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWOR
 
 			LOG_LIMIT(3, __FUNCTION__ " Wrapping: " << rclsid << " -> " << riid);
 
-			m_IDirectInputDevice8* pDirectInputDevice = new (std::nothrow) m_IDirectInputDevice8(reinterpret_cast<IDirectInputDevice8W*>(*ppv));
+			m_IDirectInputDevice8* pDirectInputDevice = new (std::nothrow) m_IDirectInputDevice8(reinterpret_cast<m_IDirectInputDevice8::proxy_type*>(*ppv), riid);
 			if (!pDirectInputDevice)
 			{
 				(reinterpret_cast<IDirectInputDevice8W*>(*ppv))->Release();

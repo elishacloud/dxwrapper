@@ -10,19 +10,26 @@ public:
 	static inline const CLSID wrapper_clsid = CLSID_DirectInput8;
 
 	static inline const CLSID proxy_clsid = CLSID_DirectInput8;
-	static inline const IID proxy_iid = IID_IDirectInput8W;
-	using proxy_type = IDirectInput8W;
+	using proxy_type = IDirectInput8A;
 
 	static inline REFIID GetCompatibleIID(REFIID riid)
 	{
-		return riid;
+		return
+			riid == IID_IDirectInput8W
+			? IID_IDirectInput8W
+			: riid == IID_IDirectInput8A || riid == IID_IUnknown
+			? IID_IDirectInput8A
+			: riid;
 	}
 
 private:
 	proxy_type* ProxyInterface;
-	IDirectInput8A* ProxyInterfaceA; // Non-owning alias
+	IDirectInput8A* ProxyInterfaceA = nullptr; // Non-owning alias
+	IDirectInput8W* ProxyInterfaceW = nullptr; // Non-owning alias
 
 	ULONG RefCount = 1;
+
+	const GUID DeviceIID;
 
 	const std::chrono::seconds cacheDuration = std::chrono::seconds(Config.DeviceLookupCacheTime); // Cache duration in seconds
 
@@ -45,7 +52,7 @@ private:
 	auto& GetEnumCache(IDirectInput8W*) { return cachedDataW; }
 
 	template <class T, class V>
-	inline HRESULT CreateDeviceT(T* ProxyInterfaceT, REFGUID rguid, V lplpDirectInputDevice, LPUNKNOWN pUnkOuter);
+	inline HRESULT CreateDeviceT(T* ProxyInterfaceT, REFGUID rguid, V* lplpDirectInputDevice, LPUNKNOWN pUnkOuter);
 
 	template <class T, class V, class D>
 	inline HRESULT EnumDevicesT(T* ProxyInterfaceT, DWORD dwDevType, V lpCallback, LPVOID pvRef, DWORD dwFlags);
@@ -60,17 +67,24 @@ private:
 	inline HRESULT ConfigureDevicesT(T* ProxyInterfaceT, LPDICONFIGUREDEVICESCALLBACK lpdiCallback, V lpdiCDParams, DWORD dwFlags, LPVOID pvRefData);
 
 public:
-	m_IDirectInput8(proxy_type* aOriginal) : AddressLookupTableDinput8Object(aOriginal), ProxyInterface(aOriginal)
+	m_IDirectInput8(proxy_type* aOriginal, REFIID riid) : AddressLookupTableDinput8Object(aOriginal), ProxyInterface(aOriginal), DeviceIID(GetCompatibleIID(riid))
 	{
-		LOG_LIMIT(3, "Creating interface " << __FUNCTION__ << "(" << this << ")");
+		LOG_LIMIT(3, "Creating interface " << __FUNCTION__ << " (" << this << ") " << DeviceIID);
 
 		ProxyInterface->QueryInterface(IID_IDirectInput8A, reinterpret_cast<LPVOID*>(&ProxyInterfaceA));
+		ProxyInterface->QueryInterface(IID_IDirectInput8W, reinterpret_cast<LPVOID*>(&ProxyInterfaceW));
+
+		if (!IsSameComObject(ProxyInterfaceA, ProxyInterfaceW))
+		{
+			Logging::Log() << __FUNCTION__ << " Warning: ProxyInterfaceA and ProxyInterfaceW identities don't match: " << ProxyInterfaceA << " " << ProxyInterfaceW;
+		}
 	}
 	~m_IDirectInput8()
 	{
 		LOG_LIMIT(3, __FUNCTION__ << " (" << this << ")" << " deleting interface!");
 
 		ProxyInterfaceA->Release();
+		ProxyInterfaceW->Release();
 		ProxyInterface->Release();
 	}
 
@@ -82,11 +96,11 @@ public:
 	/*** IDirectInput8W methods ***/
 	IFACEMETHOD(CreateDevice)(THIS_ REFGUID rguid, LPDIRECTINPUTDEVICE8A* lplpDirectInputDevice, LPUNKNOWN pUnkOuter) override
 	{
-		return CreateDeviceT<IDirectInput8A, LPDIRECTINPUTDEVICE8A*>(ProxyInterfaceA, rguid, lplpDirectInputDevice, pUnkOuter);
+		return CreateDeviceT<IDirectInput8A, LPDIRECTINPUTDEVICE8A>(ProxyInterfaceA, rguid, lplpDirectInputDevice, pUnkOuter);
 	}
 	IFACEMETHOD(CreateDevice)(THIS_ REFGUID rguid, LPDIRECTINPUTDEVICE8W* lplpDirectInputDevice, LPUNKNOWN pUnkOuter) override
 	{
-		return CreateDeviceT<IDirectInput8W, LPDIRECTINPUTDEVICE8W*>(ProxyInterface, rguid, lplpDirectInputDevice, pUnkOuter);
+		return CreateDeviceT<IDirectInput8W, LPDIRECTINPUTDEVICE8W>(ProxyInterfaceW, rguid, lplpDirectInputDevice, pUnkOuter);
 	}
 	IFACEMETHOD(EnumDevices)(THIS_ DWORD dwDevType, LPDIENUMDEVICESCALLBACKA lpCallback, LPVOID pvRef, DWORD dwFlags) override
 	{
@@ -94,7 +108,7 @@ public:
 	}
 	IFACEMETHOD(EnumDevices)(THIS_ DWORD dwDevType, LPDIENUMDEVICESCALLBACKW lpCallback, LPVOID pvRef, DWORD dwFlags) override
 	{
-		return EnumDevicesT<IDirectInput8W, LPDIENUMDEVICESCALLBACKW, DIDEVICEINSTANCEW>(ProxyInterface, dwDevType, lpCallback, pvRef, dwFlags);
+		return EnumDevicesT<IDirectInput8W, LPDIENUMDEVICESCALLBACKW, DIDEVICEINSTANCEW>(ProxyInterfaceW, dwDevType, lpCallback, pvRef, dwFlags);
 	}
 	IFACEMETHOD(GetDeviceStatus)(THIS_ REFGUID) override;
 	IFACEMETHOD(RunControlPanel)(THIS_ HWND, DWORD) override;
@@ -105,7 +119,7 @@ public:
 	}
 	IFACEMETHOD(FindDevice)(THIS_ REFGUID rguidClass, LPCWSTR ptszName, LPGUID pguidInstance) override
 	{
-		return FindDeviceT<IDirectInput8W, LPCWSTR>(ProxyInterface, rguidClass, ptszName, pguidInstance);
+		return FindDeviceT<IDirectInput8W, LPCWSTR>(ProxyInterfaceW, rguidClass, ptszName, pguidInstance);
 	}
 	IFACEMETHOD(EnumDevicesBySemantics)(THIS_ LPCSTR ptszUserName, LPDIACTIONFORMATA lpdiActionFormat, LPDIENUMDEVICESBYSEMANTICSCBA lpCallback, LPVOID pvRef, DWORD dwFlags) override
 	{
@@ -113,7 +127,7 @@ public:
 	}
 	IFACEMETHOD(EnumDevicesBySemantics)(THIS_ LPCWSTR ptszUserName, LPDIACTIONFORMATW lpdiActionFormat, LPDIENUMDEVICESBYSEMANTICSCBW lpCallback, LPVOID pvRef, DWORD dwFlags) override
 	{
-		return EnumDevicesBySemanticsT<IDirectInput8W, LPCWSTR, LPDIACTIONFORMATW, LPDIENUMDEVICESBYSEMANTICSCBW, LPCDIDEVICEINSTANCEW, LPDIRECTINPUTDEVICE8W>(ProxyInterface, ptszUserName, lpdiActionFormat, lpCallback, pvRef, dwFlags);
+		return EnumDevicesBySemanticsT<IDirectInput8W, LPCWSTR, LPDIACTIONFORMATW, LPDIENUMDEVICESBYSEMANTICSCBW, LPCDIDEVICEINSTANCEW, LPDIRECTINPUTDEVICE8W>(ProxyInterfaceW, ptszUserName, lpdiActionFormat, lpCallback, pvRef, dwFlags);
 	}
 	IFACEMETHOD(ConfigureDevices)(THIS_ LPDICONFIGUREDEVICESCALLBACK lpdiCallback, LPDICONFIGUREDEVICESPARAMSA lpdiCDParams, DWORD dwFlags, LPVOID pvRefData) override
 	{
@@ -121,6 +135,6 @@ public:
 	}
 	IFACEMETHOD(ConfigureDevices)(THIS_ LPDICONFIGUREDEVICESCALLBACK lpdiCallback, LPDICONFIGUREDEVICESPARAMSW lpdiCDParams, DWORD dwFlags, LPVOID pvRefData) override
 	{
-		return ConfigureDevicesT<IDirectInput8W, LPDICONFIGUREDEVICESPARAMSW>(ProxyInterface, lpdiCallback, lpdiCDParams, dwFlags, pvRefData);
+		return ConfigureDevicesT<IDirectInput8W, LPDICONFIGUREDEVICESPARAMSW>(ProxyInterfaceW, lpdiCallback, lpdiCDParams, dwFlags, pvRefData);
 	}
 };

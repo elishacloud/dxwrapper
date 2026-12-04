@@ -75,21 +75,21 @@ ULONG m_IDirectInput8::Release()
 	return ref;
 }
 
-template HRESULT m_IDirectInput8::CreateDeviceT<IDirectInput8A, LPDIRECTINPUTDEVICE8A*>(IDirectInput8A*, REFGUID, LPDIRECTINPUTDEVICE8A*, LPUNKNOWN);
-template HRESULT m_IDirectInput8::CreateDeviceT<IDirectInput8W, LPDIRECTINPUTDEVICE8W*>(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
+template HRESULT m_IDirectInput8::CreateDeviceT<IDirectInput8A, LPDIRECTINPUTDEVICE8A>(IDirectInput8A*, REFGUID, LPDIRECTINPUTDEVICE8A*, LPUNKNOWN);
+template HRESULT m_IDirectInput8::CreateDeviceT<IDirectInput8W, LPDIRECTINPUTDEVICE8W>(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
 template <class T, class V>
-HRESULT m_IDirectInput8::CreateDeviceT(T* ProxyInterfaceT, REFGUID rguid, V lplpDirectInputDevice, LPUNKNOWN pUnkOuter)
+HRESULT m_IDirectInput8::CreateDeviceT(T* ProxyInterfaceT, REFGUID rguid, V* lplpDirectInputDevice, LPUNKNOWN pUnkOuter)
 {
-	UNREFERENCED_PARAMETER(ProxyInterfaceT);
-
 	Logging::LogDebug() << __FUNCTION__ << " (" << this << ")";
 
-	IDirectInputDevice8W* ProxyDevice;
-	HRESULT hr = ProxyInterface->CreateDevice(rguid, &ProxyDevice, pUnkOuter);
+	V ProxyDevice = nullptr;
+	HRESULT hr = ProxyInterfaceT->CreateDevice(rguid, &ProxyDevice, pUnkOuter);
 
 	if (SUCCEEDED(hr))
 	{
-		m_IDirectInputDevice8* DIDevice = new m_IDirectInputDevice8(ProxyDevice);
+		REFGUID riid = std::is_same_v<T, IDirectInput8A> ? IID_IDirectInputDevice8A : IID_IDirectInputDevice8W;
+
+		m_IDirectInputDevice8* DIDevice = new m_IDirectInputDevice8(reinterpret_cast<m_IDirectInputDevice8::proxy_type*>(ProxyDevice), riid);
 
 		bool isMouse = false;
 
@@ -115,8 +115,6 @@ HRESULT m_IDirectInput8::CreateDeviceT(T* ProxyInterfaceT, REFGUID rguid, V lplp
 		{
 			DIDevice->SetAsMouse();
 		}
-
-		REFGUID riid = std::is_same_v<T, IDirectInput8A> ? IID_IDirectInputDevice8A : IID_IDirectInputDevice8W;
 
 		hr = DIDevice->QueryInterface(riid, reinterpret_cast<LPVOID*>(lplpDirectInputDevice));
 		DIDevice->Release();
@@ -255,18 +253,20 @@ HRESULT m_IDirectInput8::EnumDevicesBySemanticsT(T* ProxyInterfaceT, V ptszUserN
 					m_IDirectInputDevice8* DIDevice = ProxyAddressLookupTableDinput8.FindAddress<m_IDirectInputDevice8>(lpdid);
 					if (DIDevice == nullptr)
 					{
-						m_IDirectInputDevice8::proxy_type* ProxyDevice;
-						HRESULT hr = lpdid->QueryInterface(m_IDirectInputDevice8::proxy_iid, reinterpret_cast<LPVOID*>(&ProxyDevice));
+						REFGUID riid = std::is_same_v<T, IDirectInput8A> ? IID_IDirectInputDevice8A : IID_IDirectInputDevice8W;
+
+						using DeviceType = std::conditional_t<std::is_same_v<T, IDirectInput8A>, IDirectInputDevice8A, IDirectInputDevice8W>;
+
+						DeviceType* ProxyDevice = nullptr;
+						HRESULT hr = lpdid->QueryInterface(riid, reinterpret_cast<LPVOID*>(&ProxyDevice));
 						if (FAILED(hr))
 						{
-							LOG_LIMIT(100, __FUNCTION__ << " Error: could not query interface for: " << m_IDirectInputDevice8::proxy_iid);
+							LOG_LIMIT(100, __FUNCTION__ << " Error: could not query interface for: " << riid);
 							return DIENUM_CONTINUE;
 						}
 
-						DIDevice = new m_IDirectInputDevice8(ProxyDevice);
+						DIDevice = new m_IDirectInputDevice8(reinterpret_cast<m_IDirectInputDevice8::proxy_type*>(ProxyDevice), riid);
 						lpdid->Release();
-
-						REFGUID riid = std::is_same_v<T, IDirectInput8A> ? IID_IDirectInputDevice8A : IID_IDirectInputDevice8W;
 
 						hr = DIDevice->QueryInterface(riid, reinterpret_cast<LPVOID*>(lpdid));
 						DIDevice->Release();

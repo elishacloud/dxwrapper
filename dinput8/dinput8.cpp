@@ -48,12 +48,12 @@ HRESULT WINAPI di8_DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID r
 
 	LOG_LIMIT(3, "Redirecting 'DirectInput8Create' ...");
 
-	typename m_IDirectInput8::proxy_type* Proxy;
-	HRESULT hr = DirectInput8Create(hinst, dwVersion, m_IDirectInput8::proxy_iid, reinterpret_cast<LPVOID*>(&Proxy), punkOuter);
+	typename m_IDirectInput8::proxy_type* Proxy = nullptr;
+	HRESULT hr = DirectInput8Create(hinst, dwVersion, m_IDirectInput8::GetCompatibleIID(riid), reinterpret_cast<LPVOID*>(&Proxy), punkOuter);
 
 	if (SUCCEEDED(hr))
 	{
-		m_IDirectInput8* Interface = new m_IDirectInput8(Proxy);
+		m_IDirectInput8* Interface = new m_IDirectInput8(Proxy, riid);
 
 		hr = Interface->QueryInterface(riid, ppvOut);
 		Interface->Release();
@@ -105,7 +105,7 @@ HRESULT WINAPI di8_DllGetClassObject(IN REFCLSID rclsid, IN REFIID riid, OUT LPV
 			return proxyHr;
 		}
 
-		wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInput8>(proxyFactory);
+		wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInput8>(proxyFactory);
 		if (!wrapperFactory)
 		{
 			proxyFactory->Release();
@@ -120,7 +120,7 @@ HRESULT WINAPI di8_DllGetClassObject(IN REFCLSID rclsid, IN REFIID riid, OUT LPV
 			return proxyHr;
 		}
 
-		wrapperFactory = new (std::nothrow) DXClassFactory<m_IDirectInputDevice8>(proxyFactory);
+		wrapperFactory = new (std::nothrow) ClassFactory<m_IDirectInputDevice8>(proxyFactory);
 		if (!wrapperFactory)
 		{
 			proxyFactory->Release();
