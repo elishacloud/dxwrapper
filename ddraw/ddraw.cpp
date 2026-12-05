@@ -787,7 +787,7 @@ void InitDDraw()
 		if (!GetModuleHandleA("user32.dll")) LoadLibraryA("user32.dll");
 		HMODULE gdi32 = GetModuleHandleA("gdi32.dll");
 		HMODULE user32 = GetModuleHandleA("user32.dll");
-		HMODULE KernelBase = GetModuleHandleA("KernelBase.dll");
+		HMODULE ntdll = GetModuleHandleA("ntdll.dll");
 		HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
 		if (gdi32)
 		{
@@ -804,25 +804,35 @@ void InitDDraw()
 			//SetWindowLongA_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "SetWindowLongA"), "SetWindowLongA", user_SetWindowLongA);
 			//SetWindowLongW_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "SetWindowLongW"), "SetWindowLongW", user_SetWindowLongW);
 		}
-		Logging::Log() << "Installing Kernel32 hooks";
-		for (const auto& entry : { KernelBase, kernel32 })
+		if (kernel32)
 		{
-			if (entry)
+			Logging::Log() << "Installing Kernel32 hooks";
+			if (!Utils::GetDiskFreeSpaceA_out) Utils::GetDiskFreeSpaceA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceA"), "GetDiskFreeSpaceA", Utils::kernel_GetDiskFreeSpaceA);
+			if (!Utils::GetDiskFreeSpaceExA_out) Utils::GetDiskFreeSpaceExA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceExA"), "GetDiskFreeSpaceExA", Utils::kernel_GetDiskFreeSpaceExA);
+			if (!Utils::CreateThread_out) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
+			if (!Utils::CreateFileA_out) Utils::CreateFileA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateFileA"), "CreateFileA", Utils::kernel_CreateFileA);
+		}
+		if (!Config.DisableHeapManagement)
+		{
+			if (ntdll)
 			{
-				if (!Utils::GetDiskFreeSpaceA_out) Utils::GetDiskFreeSpaceA_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "GetDiskFreeSpaceA"), "GetDiskFreeSpaceA", Utils::kernel_GetDiskFreeSpaceA);
-				if (!Utils::GetDiskFreeSpaceExA_out) Utils::GetDiskFreeSpaceExA_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "GetDiskFreeSpaceExA"), "GetDiskFreeSpaceExA", Utils::kernel_GetDiskFreeSpaceExA);
-				if (!Utils::CreateThread_out) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
-				if (!Utils::CreateFileA_out) Utils::CreateFileA_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "CreateFileA"), "CreateFileA", Utils::kernel_CreateFileA);
-
-				if (!Config.DisableHeapManagement)
-				{
-					if (!Utils::VirtualAlloc_out) Utils::VirtualAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc);
-					if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapAlloc"), "HeapAlloc", Utils::kernel_HeapAlloc);
-					if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
-					if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
-					if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
-					if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "HeapValidate"), "HeapValidate", Utils::kernel_HeapValidate);
-				}
+				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlAllocateHeap"), "RtlAllocateHeap", Utils::kernel_HeapAlloc);
+				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlFreeHeap"), "RtlFreeHeap", Utils::kernel_HeapFree);
+				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlReAllocateHeap"), "RtlReAllocateHeap", Utils::kernel_HeapReAlloc);
+				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSizeHeap"), "RtlSizeHeap", Utils::kernel_HeapSize);
+				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlValidateHeap"), "RtlValidateHeap", Utils::kernel_HeapValidate);
+				if (!Utils::RtlGetUserInfoHeap_out) Utils::RtlGetUserInfoHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlGetUserInfoHeap"), "RtlGetUserInfoHeap", Utils::ntdll_RtlGetUserInfoHeap);
+				if (!Utils::RtlSetUserValueHeap_out) Utils::RtlSetUserValueHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSetUserValueHeap"), "RtlSetUserValueHeap", Utils::ntdll_RtlSetUserValueHeap);
+				if (!Utils::RtlSetUserFlagsHeap_out) Utils::RtlSetUserFlagsHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSetUserFlagsHeap"), "RtlSetUserFlagsHeap", Utils::ntdll_RtlSetUserFlagsHeap);
+			}
+			if (kernel32)
+			{
+				if (!Utils::VirtualAlloc_out) Utils::VirtualAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc);
+				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapAlloc"), "HeapAlloc", Utils::kernel_HeapAlloc);
+				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
+				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
+				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
+				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapValidate"), "HeapValidate", Utils::kernel_HeapValidate);
 			}
 		}
 		RunOnce = false;

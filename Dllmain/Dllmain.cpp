@@ -294,30 +294,17 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID lpReserved)
 		}
 
 		// Attach real dll
-		HMODULE KernelBase = GetModuleHandleA("KernelBase.dll");
 		HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
 		if (Config.RealWrapperMode == dtype.dxwrapper)
 		{
 			// Hook GetModuleFileName to fix module name in modules loaded from memory
 			if (IsRunningFromMemory)
 			{
-				FARPROC pGetModuleFileNameA = nullptr;
-				FARPROC pGetModuleFileNameW = nullptr;
-				if (KernelBase)
-				{
-					pGetModuleFileNameA = Hook::GetProcAddress(KernelBase, "GetModuleFileNameA");
-					pGetModuleFileNameW = Hook::GetProcAddress(KernelBase, "GetModuleFileNameW");
-				}
 				if (kernel32)
 				{
-					if (!pGetModuleFileNameA) pGetModuleFileNameA = Hook::GetProcAddress(kernel32, "GetModuleFileNameA");
-					if (!pGetModuleFileNameW) pGetModuleFileNameW = Hook::GetProcAddress(kernel32, "GetModuleFileNameW");
-				}
-				if (pGetModuleFileNameA && pGetModuleFileNameW)
-				{
 					Logging::Log() << "Hooking 'GetModuleFileName' API...";
-					InterlockedExchangePointer((PVOID*)&Utils::GetModuleFileNameA_out, Hook::HotPatch(pGetModuleFileNameA, "GetModuleFileNameA", Utils::GetModuleFileNameAHandler));
-					InterlockedExchangePointer((PVOID*)&Utils::GetModuleFileNameW_out, Hook::HotPatch(pGetModuleFileNameW, "GetModuleFileNameW", Utils::GetModuleFileNameWHandler));
+					InterlockedExchangePointer((PVOID*)&Utils::GetModuleFileNameA_out, Hook::HotPatch(Hook::GetProcAddress(kernel32, "GetModuleFileNameA"), "GetModuleFileNameA", Utils::GetModuleFileNameAHandler));
+					InterlockedExchangePointer((PVOID*)&Utils::GetModuleFileNameW_out, Hook::HotPatch(Hook::GetProcAddress(kernel32, "GetModuleFileNameW"), "GetModuleFileNameW", Utils::GetModuleFileNameWHandler));
 				}
 			}
 		}
@@ -332,29 +319,19 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID lpReserved)
 				GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(dll), &dummy);
 
 				// Hook GetProcAddress to handle wrapped functions that are missing or not available in the OS
-				FARPROC pGetProcAddress = nullptr;
-				if (KernelBase) pGetProcAddress = Hook::GetProcAddress(KernelBase, "GetProcAddress");
-				if (kernel32 && !pGetProcAddress) pGetProcAddress = Hook::GetProcAddress(kernel32, "GetProcAddress");
-				if (pGetProcAddress)
+				if (kernel32)
 				{
 					Logging::Log() << "Hooking 'GetProcAddress' API...";
-					InterlockedExchangePointer((PVOID*)&Utils::GetProcAddress_out, Hook::HotPatch(pGetProcAddress, "GetProcAddress", Utils::GetProcAddressHandler));
+					InterlockedExchangePointer((PVOID*)&Utils::GetProcAddress_out, Hook::HotPatch(Hook::GetProcAddress(kernel32, "GetProcAddress"), "GetProcAddress", Utils::GetProcAddressHandler));
 				}
 			}
 		}
 
 		// Dynamically load AddVectoredExceptionHandler and RemoveVectoredExceptionHandler
+		if (kernel32)
 		{
-			if (KernelBase)
-			{
-				add_handler = (AddHandlerFunc)(GetProcAddress(KernelBase, "AddVectoredExceptionHandler"));
-				remove_handler = (RemoveHandlerFunc)GetProcAddress(KernelBase, "RemoveVectoredExceptionHandler");
-			}
-			if (kernel32 && (!add_handler || !remove_handler))
-			{
-				add_handler = (AddHandlerFunc)(GetProcAddress(kernel32, "AddVectoredExceptionHandler"));
-				remove_handler = (RemoveHandlerFunc)GetProcAddress(kernel32, "RemoveVectoredExceptionHandler");
-			}
+			add_handler = (AddHandlerFunc)GetProcAddress(kernel32, "AddVectoredExceptionHandler");
+			remove_handler = (RemoveHandlerFunc)GetProcAddress(kernel32, "RemoveVectoredExceptionHandler");
 
 			// Add the exception handler to the end of the chain if available
 			if (add_handler && remove_handler)
@@ -377,17 +354,14 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID lpReserved)
 		if (Config.FixPerfCounterUptime && Utils::InitUpTimeOffsets())
 		{
 			using namespace GdiWrapper;
-			for (const auto& entry : { KernelBase, kernel32 })
+			if (kernel32)
 			{
-				if (entry)
-				{
-					if (!Utils::QueryPerformanceFrequency_out) Utils::QueryPerformanceFrequency_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "QueryPerformanceFrequency"), "QueryPerformanceFrequency", Utils::kernel_QueryPerformanceFrequency);
-					if (!Utils::QueryPerformanceCounter_out) Utils::QueryPerformanceCounter_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "QueryPerformanceCounter"), "QueryPerformanceCounter", Utils::kernel_QueryPerformanceCounter);
-					if (!Utils::GetTickCount_out) Utils::GetTickCount_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "GetTickCount"), "GetTickCount", Utils::kernel_GetTickCount);
+				Utils::QueryPerformanceFrequency_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "QueryPerformanceFrequency"), "QueryPerformanceFrequency", Utils::kernel_QueryPerformanceFrequency);
+				Utils::QueryPerformanceCounter_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "QueryPerformanceCounter"), "QueryPerformanceCounter", Utils::kernel_QueryPerformanceCounter);
+				Utils::GetTickCount_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetTickCount"), "GetTickCount", Utils::kernel_GetTickCount);
 #if (_WIN32_WINNT >= 0x0502)
-					if (!Utils::GetTickCount64_out) Utils::GetTickCount64_out = (FARPROC)Hook::HotPatch(GetProcAddress(entry, "GetTickCount64"), "GetTickCount64", Utils::kernel_GetTickCount64);
+				Utils::GetTickCount64_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetTickCount64"), "GetTickCount64", Utils::kernel_GetTickCount64);
 #endif
-				}
 			}
 			HMODULE winmm = LoadLibraryA("winmm.dll");
 			if (winmm)
@@ -444,10 +418,12 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID lpReserved)
 		}
 		if (Config.SingleProcAffinity)
 		{
-			if (!Utils::CreateThread_out && KernelBase) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(KernelBase, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
-			if (!Utils::CreateThread_out && kernel32) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
+			if (kernel32)
+			{
+				if (!Utils::CreateThread_out) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
 
-			Utils::ApplyThreadAffinity();
+				Utils::ApplyThreadAffinity();
+			}
 		}
 		if (Config.DisableGameUX)
 		{

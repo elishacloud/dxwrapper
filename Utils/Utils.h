@@ -25,6 +25,9 @@ namespace Utils
 	EXPORT_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapSize, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapValidate, unused);
+	EXPORT_OUT_WRAPPED_PROC(RtlGetUserInfoHeap, unused);
+	EXPORT_OUT_WRAPPED_PROC(RtlSetUserValueHeap, unused);
+	EXPORT_OUT_WRAPPED_PROC(RtlSetUserFlagsHeap, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceFrequency, unused);
 	EXPORT_OUT_WRAPPED_PROC(QueryPerformanceCounter, unused);
 	EXPORT_OUT_WRAPPED_PROC(GetTickCount, unused);
@@ -62,6 +65,9 @@ namespace Utils
 	LPVOID WINAPI kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
 	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 	BOOL WINAPI kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
+	BOOLEAN NTAPI ntdll_RtlGetUserInfoHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID* UserValue, PULONG UserFlags);
+	BOOLEAN NTAPI ntdll_RtlSetUserValueHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID UserValue);
+	BOOLEAN NTAPI ntdll_RtlSetUserFlagsHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, ULONG UserFlagsReset, ULONG UserFlagsSet);
 	bool InitUpTimeOffsets();
 	BOOL WINAPI kernel_QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);
 	BOOL WINAPI kernel_QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount);
