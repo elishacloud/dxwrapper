@@ -2147,8 +2147,11 @@ void Utils::DisableGameUX()
 	// Hook CreateProcess APIs
 	Logging::Log() << "Hooking 'CreateProcess' API...";
 	HMODULE h_kernel32 = GetModuleHandleA("kernel32");
-	InterlockedExchangePointer((PVOID*)&p_CreateProcessA, Hook::HotPatch(Hook::GetProcAddress(h_kernel32, "CreateProcessA"), "CreateProcessA", *kernel_CreateProcessA));
-	InterlockedExchangePointer((PVOID*)&p_CreateProcessW, Hook::HotPatch(Hook::GetProcAddress(h_kernel32, "CreateProcessW"), "CreateProcessW", *kernel_CreateProcessW));
+	if (h_kernel32)
+	{
+		InterlockedExchangePointer((PVOID*)&p_CreateProcessA, Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessA"), "CreateProcessA", *kernel_CreateProcessA));
+		InterlockedExchangePointer((PVOID*)&p_CreateProcessW, Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessW"), "CreateProcessW", *kernel_CreateProcessW));
+	}
 }
 
 inline static UINT GetValueFromString(wchar_t* str)

@@ -811,28 +811,30 @@ void InitDDraw()
 			if (!Utils::GetDiskFreeSpaceExA_out) Utils::GetDiskFreeSpaceExA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceExA"), "GetDiskFreeSpaceExA", Utils::kernel_GetDiskFreeSpaceExA);
 			if (!Utils::CreateThread_out) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
 			if (!Utils::CreateFileA_out) Utils::CreateFileA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateFileA"), "CreateFileA", Utils::kernel_CreateFileA);
+			if (!Utils::VirtualAlloc_out) Utils::VirtualAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc);
 		}
 		if (!Config.DisableHeapManagement)
 		{
 			if (ntdll)
 			{
-				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlAllocateHeap"), "RtlAllocateHeap", Utils::kernel_HeapAlloc);
-				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlFreeHeap"), "RtlFreeHeap", Utils::kernel_HeapFree);
-				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlReAllocateHeap"), "RtlReAllocateHeap", Utils::kernel_HeapReAlloc);
-				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSizeHeap"), "RtlSizeHeap", Utils::kernel_HeapSize);
-				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlValidateHeap"), "RtlValidateHeap", Utils::kernel_HeapValidate);
-				if (!Utils::RtlGetUserInfoHeap_out) Utils::RtlGetUserInfoHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlGetUserInfoHeap"), "RtlGetUserInfoHeap", Utils::ntdll_RtlGetUserInfoHeap);
-				if (!Utils::RtlSetUserValueHeap_out) Utils::RtlSetUserValueHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSetUserValueHeap"), "RtlSetUserValueHeap", Utils::ntdll_RtlSetUserValueHeap);
-				if (!Utils::RtlSetUserFlagsHeap_out) Utils::RtlSetUserFlagsHeap_out = (FARPROC)Hook::HotPatch(Hook::GetProcAddress(ntdll, "RtlSetUserFlagsHeap"), "RtlSetUserFlagsHeap", Utils::ntdll_RtlSetUserFlagsHeap);
+				// Note: order of hooking Heap functions makes a difference HeapValidate should be first and HeapAlloc last
+				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlValidateHeap"), "RtlValidateHeap", Utils::kernel_HeapValidate);
+				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlFreeHeap"), "RtlFreeHeap", Utils::kernel_HeapFree);
+				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSizeHeap"), "RtlSizeHeap", Utils::kernel_HeapSize);
+				if (!Utils::RtlGetUserInfoHeap_out) Utils::RtlGetUserInfoHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlGetUserInfoHeap"), "RtlGetUserInfoHeap", Utils::ntdll_RtlGetUserInfoHeap);
+				if (!Utils::RtlSetUserValueHeap_out) Utils::RtlSetUserValueHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSetUserValueHeap"), "RtlSetUserValueHeap", Utils::ntdll_RtlSetUserValueHeap);
+				if (!Utils::RtlSetUserFlagsHeap_out) Utils::RtlSetUserFlagsHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSetUserFlagsHeap"), "RtlSetUserFlagsHeap", Utils::ntdll_RtlSetUserFlagsHeap);
+				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlReAllocateHeap"), "RtlReAllocateHeap", Utils::kernel_HeapReAlloc);
+				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlAllocateHeap"), "RtlAllocateHeap", Utils::kernel_HeapAlloc);
 			}
 			if (kernel32)
 			{
-				if (!Utils::VirtualAlloc_out) Utils::VirtualAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc);
-				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapAlloc"), "HeapAlloc", Utils::kernel_HeapAlloc);
-				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
-				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
-				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
+				// Note: order of hooking Heap functions makes a difference HeapValidate should be first and HeapAlloc last
 				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapValidate"), "HeapValidate", Utils::kernel_HeapValidate);
+				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
+				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
+				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
+				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapAlloc"), "HeapAlloc", Utils::kernel_HeapAlloc);
 			}
 		}
 		RunOnce = false;
