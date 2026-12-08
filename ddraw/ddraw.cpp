@@ -788,6 +788,7 @@ void InitDDraw()
 		HMODULE gdi32 = GetModuleHandleA("gdi32.dll");
 		HMODULE user32 = GetModuleHandleA("user32.dll");
 		HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+		HMODULE KernelBase = GetModuleHandleA("KernelBase.dll");
 		HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
 		if (gdi32)
 		{
@@ -815,26 +816,106 @@ void InitDDraw()
 		}
 		if (!Config.DisableHeapManagement)
 		{
-			if (ntdll)
+			struct HEAP_HOOKS
 			{
-				// Note: order of hooking Heap functions makes a difference HeapValidate should be first and HeapAlloc last
-				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlValidateHeap"), "RtlValidateHeap", Utils::kernel_HeapValidate);
-				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlFreeHeap"), "RtlFreeHeap", Utils::kernel_HeapFree);
-				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSizeHeap"), "RtlSizeHeap", Utils::kernel_HeapSize);
-				if (!Utils::RtlGetUserInfoHeap_out) Utils::RtlGetUserInfoHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlGetUserInfoHeap"), "RtlGetUserInfoHeap", Utils::ntdll_RtlGetUserInfoHeap);
-				if (!Utils::RtlSetUserValueHeap_out) Utils::RtlSetUserValueHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSetUserValueHeap"), "RtlSetUserValueHeap", Utils::ntdll_RtlSetUserValueHeap);
-				if (!Utils::RtlSetUserFlagsHeap_out) Utils::RtlSetUserFlagsHeap_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlSetUserFlagsHeap"), "RtlSetUserFlagsHeap", Utils::ntdll_RtlSetUserFlagsHeap);
-				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlReAllocateHeap"), "RtlReAllocateHeap", Utils::kernel_HeapReAlloc);
-				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(ntdll, "RtlAllocateHeap"), "RtlAllocateHeap", Utils::kernel_HeapAlloc);
-			}
-			if (kernel32)
+				volatile FARPROC& ProcOut;
+				struct {
+					HMODULE dll;
+					const char* name;
+					FARPROC ProcIn;
+				} AddrName[3];
+			};
+
+			// Note: order of hooking Heap functions makes a difference:
+			// HeapValidate should be first and HeapAlloc last, HeapSize needs to be before HeapWalk
+			const HEAP_HOOKS HeapHookList[] = {
+				{
+					Utils::HeapValidate_out,
+					{
+						{ ntdll, "RtlValidateHeap", (FARPROC)Utils::ntdll_RtlValidateHeap },
+						{ KernelBase, "HeapValidate", (FARPROC)Utils::kernel_HeapValidate },
+						{ kernel32, "HeapValidate", (FARPROC)Utils::kernel_HeapValidate }
+					}
+				},
+				{
+					Utils::HeapFree_out,
+					{
+						{ ntdll, "RtlFreeHeap", (FARPROC)Utils::ntdll_RtlFreeHeap },
+						{ KernelBase, "HeapFree", (FARPROC)Utils::kernel_HeapFree },
+						{ kernel32, "HeapFree", (FARPROC)Utils::kernel_HeapFree }
+					}
+				},
+				{
+					Utils::HeapSize_out,
+					{
+						{ ntdll, "RtlSizeHeap", (FARPROC)Utils::kernel_HeapSize },
+						{ KernelBase, "HeapSize", (FARPROC)Utils::kernel_HeapSize },
+						{ kernel32, "HeapSize", (FARPROC)Utils::kernel_HeapSize }
+					}
+				},
+				{
+					Utils::HeapWalk_out,
+					{
+						{ ntdll, "RtlWalkHeap", (FARPROC)Utils::ntdll_RtlWalkHeap },
+						{ KernelBase, "HeapWalk", (FARPROC)Utils::kernel_HeapWalk },
+						{ kernel32, "HeapWalk", (FARPROC)Utils::kernel_HeapWalk }
+					}
+				},
+				{
+					Utils::RtlGetUserInfoHeap_out,
+					{
+						{ ntdll, "RtlGetUserInfoHeap", (FARPROC)Utils::ntdll_RtlGetUserInfoHeap },
+						{ nullptr, "", nullptr },
+						{ nullptr, "", nullptr }
+					}
+				},
+				{
+					Utils::RtlSetUserValueHeap_out,
+					{
+						{ ntdll, "RtlSetUserValueHeap", (FARPROC)Utils::ntdll_RtlSetUserValueHeap },
+						{ nullptr, "", nullptr },
+						{ nullptr, "", nullptr }
+					}
+				},
+				{
+					Utils::RtlSetUserFlagsHeap_out,
+					{
+						{ ntdll, "RtlSetUserFlagsHeap", (FARPROC)Utils::ntdll_RtlSetUserFlagsHeap },
+						{ nullptr, "", nullptr },
+						{ nullptr, "", nullptr }
+					}
+				},
+				{
+					Utils::HeapReAlloc_out,
+					{
+						{ ntdll, "RtlReAllocateHeap", (FARPROC)Utils::kernel_HeapReAlloc },
+						{ KernelBase, "HeapReAlloc", (FARPROC)Utils::kernel_HeapReAlloc },
+						{ kernel32, "HeapReAlloc", (FARPROC)Utils::kernel_HeapReAlloc }
+					}
+				},
+				{
+					Utils::HeapAlloc_out,
+					{
+						{ ntdll, "RtlAllocateHeap", (FARPROC)Utils::kernel_HeapAlloc },
+						{ KernelBase, "HeapAlloc", (FARPROC)Utils::kernel_HeapAlloc },
+						{ kernel32, "HeapAlloc", (FARPROC)Utils::kernel_HeapAlloc }
+					}
+				}
+			};
+
+			for (const auto& hooks : HeapHookList)
 			{
-				// Note: order of hooking Heap functions makes a difference HeapValidate should be first and HeapAlloc last
-				if (!Utils::HeapValidate_out) Utils::HeapValidate_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapValidate"), "HeapValidate", Utils::kernel_HeapValidate);
-				if (!Utils::HeapFree_out) Utils::HeapFree_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapFree"), "HeapFree", Utils::kernel_HeapFree);
-				if (!Utils::HeapSize_out) Utils::HeapSize_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapSize"), "HeapSize", Utils::kernel_HeapSize);
-				if (!Utils::HeapReAlloc_out) Utils::HeapReAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapReAlloc"), "HeapReAlloc", Utils::kernel_HeapReAlloc);
-				if (!Utils::HeapAlloc_out) Utils::HeapAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "HeapAlloc"), "HeapAlloc", Utils::kernel_HeapAlloc);
+				for (const auto& entry : hooks.AddrName)
+				{
+					if (!hooks.ProcOut && entry.dll)
+					{
+						FARPROC addr = GetProcAddress(entry.dll, entry.name);
+						if (addr)
+						{
+							hooks.ProcOut = (FARPROC)Hook::HotPatch(addr, entry.name, entry.ProcIn);
+						}
+					}
+				}
 			}
 		}
 		RunOnce = false;

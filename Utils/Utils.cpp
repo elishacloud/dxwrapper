@@ -77,9 +77,13 @@ typedef HANDLE(WINAPI* CreateFileAProc)(LPCSTR lpFileName, DWORD dwDesiredAccess
 typedef LPVOID(WINAPI* VirtualAllocProc)(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect);
 typedef LPVOID(WINAPI* HeapAllocProc)(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes);
 typedef BOOL(WINAPI* HeapFreeProc)(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
+typedef BOOLEAN(NTAPI* RtlFreeHeapProc)(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress);
+typedef BOOL(WINAPI* HeapWalkProc)(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry);
+typedef NTSTATUS(NTAPI* RtlWalkHeapProc)(PVOID HeapHandle, PDX_RTL_HEAP_WALK_ENTRY Entry);
 typedef LPVOID(WINAPI* HeapReAllocProc)(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
 typedef SIZE_T(WINAPI* HeapSizeProc)(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 typedef BOOL(WINAPI* HeapValidateProc)(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
+typedef BOOLEAN(NTAPI* RtlValidateHeapProc)(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress);
 typedef BOOLEAN(NTAPI* RtlGetUserInfoHeapProc)(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID* UserValue, PULONG UserFlags);
 typedef BOOLEAN(NTAPI* RtlSetUserValueHeapProc)(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID UserValue);
 typedef BOOLEAN(NTAPI* RtlSetUserFlagsHeapProc)(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, ULONG UserFlagsReset, ULONG UserFlagsSet);
@@ -100,11 +104,14 @@ typedef struct _CFG_CALL_TARGET_INFO {
 #endif
 typedef BOOL(WINAPI* PFN_SetProcessValidCallTargets)(HANDLE Process, PVOID VirtualAddress, SIZE_T RegionSize, ULONG NumberOfOffsets, PCFG_CALL_TARGET_INFO OffsetInformation);
 
+#define DX_RTL_HEAP_BUSY 0x0001
+#define DX_RTL_HEAP_SEGMENT 0x0002
+
 namespace Utils
 {
-	HeapValidateProc RealHeapValidate = HeapValidate;
+	const HeapSizeProc RealHeapSize = HeapSize;
 
-	constexpr SIZE_T HeapAlignment = MEMORY_ALLOCATION_ALIGNMENT;
+	constexpr SIZE_T HeapAlignment = 16;	// To handle HEAP_CREATE_ALIGN_16
 
 	struct HeapMemMetadata {
 		LPVOID FakePointer = nullptr;
@@ -150,7 +157,36 @@ namespace Utils
 		return ReadProcessMemory(GetCurrentProcess(), src, dst, size, &bytesRead) && bytesRead == size;
 	}
 
-	static inline LPVOID GetHeapPointer(LPCVOID lpMem, HeapMemMetadata& Metadata)
+	static inline bool GetHeapPointer(LPCVOID lpMem, LPCVOID lpMetadata, HeapMemMetadata& Metadata)
+	{
+		// Attempt to get metadata
+		if (!SafeReadMemory(lpMetadata, &Metadata, sizeof(HeapMemMetadata)))
+		{
+			return false;
+		}
+
+		// Check fake pointer in metadata
+		if (lpMem != Metadata.FakePointer && lpMem != Metadata.RealPointer)
+		{
+			return false;
+		}
+
+		// Check real pointer
+		if ((uintptr_t)Metadata.FakePointer < (uintptr_t)Metadata.RealPointer)
+		{
+			return false;
+		}
+
+		// Check hash
+		if (Metadata.Hash != ComputeHash(Metadata))
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	static inline LPVOID GetRealHeapPointer(LPCVOID lpMem, HeapMemMetadata& Metadata)
 	{
 		if ((uintptr_t)lpMem < MetadataOffset)
 		{
@@ -159,31 +195,19 @@ namespace Utils
 
 		LPCVOID lpMetadata = reinterpret_cast<LPCVOID>(reinterpret_cast<const BYTE*>(lpMem) - MetadataOffset);
 
-		// Attempt to get metadata
-		if (!SafeReadMemory(lpMetadata, &Metadata, sizeof(HeapMemMetadata)))
+		if (GetHeapPointer(lpMem, lpMetadata, Metadata))
 		{
-			return (LPVOID)lpMem;
+			return Metadata.RealPointer;
 		}
 
-		// Check fake pointer in metadata
-		if (Metadata.FakePointer != lpMem)
-		{
-			return (LPVOID)lpMem;
-		}
+		return (LPVOID)lpMem;
+	}
 
-		// Check real pointer
-		if ((size_t)Metadata.RealPointer > (size_t)lpMetadata)
-		{
-			return (LPVOID)lpMem;
-		}
+	static inline LPVOID GetRealHeapPointer(LPCVOID lpMem)
+	{
+		HeapMemMetadata Metadata;
 
-		// Check hash
-		if (Metadata.Hash != ComputeHash(Metadata))
-		{
-			return (LPVOID)lpMem;
-		}
-
-		return Metadata.RealPointer;
+		return GetRealHeapPointer(lpMem, Metadata);
 	}
 
 	// Strictures
@@ -226,6 +250,7 @@ namespace Utils
 	INITIALIZE_OUT_WRAPPED_PROC(VirtualAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapFree, unused);
+	INITIALIZE_OUT_WRAPPED_PROC(HeapWalk, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapSize, unused);
 	INITIALIZE_OUT_WRAPPED_PROC(HeapValidate, unused);
@@ -760,16 +785,9 @@ LPVOID WINAPI Utils::kernel_VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD 
 
 bool Utils::CheckHeapMem(HANDLE hHeap, LPCVOID lpMem)
 {
-	DEFINE_STATIC_PROC_ADDRESS(HeapValidateProc, HeapValidate, HeapValidate_out);
-
 	if (!lpMem)
 	{
 		return false;
-	}
-
-	if (!HeapValidate)
-	{
-		HeapValidate = RealHeapValidate;
 	}
 
 	MEMORY_BASIC_INFORMATION mbi = {};
@@ -819,7 +837,7 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 	ExtraBytes = (ExtraBytes + HeapAlignment - 1) & ~(HeapAlignment - 1);
 
 	SIZE_T PreBytes = 0;
-	if (ExtraBytes > MetadataOffset && dwBytes >= 472 * 464 * 2)
+	if (ExtraBytes > MetadataOffset * 2 && dwBytes >= 472 * 464 * 2)
 	{
 		PreBytes = ExtraBytes;
 	}
@@ -834,9 +852,7 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 
 	SIZE_T NewBytes = dwBytes + PreBytes + PostBytes;
 
-	DWORD AllocFlags = dwFlags & ~HEAP_GENERATE_EXCEPTIONS;
-
-	LPVOID RealPointer = HeapAlloc(hHeap, AllocFlags, NewBytes);
+	LPVOID RealPointer = HeapAlloc(hHeap, dwFlags, NewBytes);
 
 	if (!RealPointer)
 	{
@@ -858,9 +874,13 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 
 		LPVOID MetadataAddress = reinterpret_cast<BYTE*>(FakePointer) - MetadataOffset;
 
-		if (memcpy_s(MetadataAddress, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) != 0)
+		bool MetadataValid =
+			memcpy_s(MetadataAddress, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) == 0 &&
+			memcpy_s(RealPointer, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) == 0;
+
+		if (!MetadataValid)
 		{
-			// Failed to set metadata, reset pointer
+			SecureZeroMemory(MetadataAddress, sizeof(HeapMemMetadata));
 			FakePointer = RealPointer;
 		}
 	}
@@ -882,9 +902,7 @@ BOOL WINAPI Utils::kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem)
 		return HeapFree(hHeap, dwFlags, lpMem);
 	}
 
-	HeapMemMetadata Metadata;
-
-	LPVOID HeapPointer = GetHeapPointer(lpMem, Metadata);
+	LPVOID HeapPointer = GetRealHeapPointer(lpMem);
 
 	if (!CheckHeapMem(hHeap, HeapPointer))
 	{
@@ -892,6 +910,146 @@ BOOL WINAPI Utils::kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem)
 	}
 
 	return HeapFree(hHeap, dwFlags, HeapPointer);
+}
+
+BOOLEAN NTAPI Utils::ntdll_RtlFreeHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress)
+{
+	DEFINE_STATIC_PROC_ADDRESS(RtlFreeHeapProc, RtlFreeHeap, HeapFree_out);
+
+	if (!RtlFreeHeap)
+	{
+		return FALSE;
+	}
+
+	if (!BaseAddress)
+	{
+		return RtlFreeHeap(HeapHandle, Flags, BaseAddress);
+	}
+
+	LPVOID HeapPointer = GetRealHeapPointer(BaseAddress);
+
+	if (!CheckHeapMem(HeapHandle, HeapPointer))
+	{
+		return FALSE;
+	}
+
+	return RtlFreeHeap(HeapHandle, Flags, HeapPointer);
+}
+
+BOOL WINAPI Utils::kernel_HeapWalk(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry)
+{
+	DEFINE_STATIC_PROC_ADDRESS(HeapWalkProc, HeapWalk, HeapWalk_out);
+	DEFINE_STATIC_PROC_ADDRESS(HeapSizeProc, HeapSize, HeapSize_out);
+
+	if (!HeapWalk)
+	{
+		return FALSE;
+	}
+
+	if (!HeapSize)
+	{
+		HeapSize = RealHeapSize;
+	}
+
+	if (!lpEntry)
+	{
+		return HeapWalk(hHeap, lpEntry);
+	}
+
+	// Restore the previous entry before continuing enumeration
+	// This is necessary because HeapWalk uses the structure to maintain its enumeration state
+	if ((lpEntry->wFlags & PROCESS_HEAP_ENTRY_BUSY) && lpEntry->lpData)
+	{
+		HeapMemMetadata Metadata;
+
+		if (GetRealHeapPointer(lpEntry->lpData, Metadata) != lpEntry->lpData)
+		{
+			SIZE_T RealSize = HeapSize(hHeap, 0, Metadata.RealPointer);
+
+			lpEntry->lpData = Metadata.RealPointer;
+			lpEntry->cbData = (DWORD)(RealSize != (SIZE_T)-1 ? RealSize : Metadata.RealBytes);
+		}
+	}
+
+	// Call the real HeapWalk
+	if (!HeapWalk(hHeap, lpEntry))
+	{
+		return FALSE;
+	}
+
+	// Only modify allocated blocks
+	if (lpEntry->wFlags & PROCESS_HEAP_ENTRY_BUSY)
+	{
+		HeapMemMetadata Metadata;
+
+		// Metadata is stored directly at the real allocation address
+		if (GetHeapPointer(lpEntry->lpData, lpEntry->lpData, Metadata))
+		{
+			lpEntry->lpData = Metadata.FakePointer;
+			lpEntry->cbData = (DWORD)Metadata.FakeBytes;
+		}
+	}
+
+	return TRUE;
+}
+
+NTSTATUS NTAPI Utils::ntdll_RtlWalkHeap(PVOID HeapHandle, PDX_RTL_HEAP_WALK_ENTRY Entry)
+{
+	DEFINE_STATIC_PROC_ADDRESS(RtlWalkHeapProc, RtlWalkHeap, HeapWalk_out);
+	DEFINE_STATIC_PROC_ADDRESS(HeapSizeProc, HeapSize, HeapSize_out);
+
+	if (!RtlWalkHeap)
+	{
+		return (DX_NTSTATUS)0xC0000002L; // STATUS_NOT_IMPLEMENTED
+	}
+
+	if (!HeapSize)
+	{
+		HeapSize = RealHeapSize;
+	}
+
+	if (!Entry)
+	{
+		return RtlWalkHeap(HeapHandle, Entry);
+	}
+
+	// Restore the previous entry before continuing enumeration.
+	// RtlWalkHeap uses the structure to maintain its enumeration state.
+	if ((Entry->Flags & DX_RTL_HEAP_BUSY) && Entry->DataAddress)
+	{
+		HeapMemMetadata Metadata;
+
+		if (GetRealHeapPointer(Entry->DataAddress, Metadata) != Entry->DataAddress)
+		{
+			SIZE_T RealSize = HeapSize(HeapHandle, 0, Metadata.RealPointer);
+
+			Entry->DataAddress = Metadata.RealPointer;
+			Entry->DataSize = RealSize != (SIZE_T)-1 ? RealSize : Metadata.RealBytes;
+		}
+	}
+
+	// Call the real RtlWalkHeap.
+	NTSTATUS Status = RtlWalkHeap(HeapHandle, Entry);
+
+	if (Status < 0)
+	{
+		return Status;
+	}
+
+	// Only modify allocated blocks.
+	if ((Entry->Flags & DX_RTL_HEAP_BUSY) && Entry->DataAddress)
+	{
+		HeapMemMetadata Metadata;
+
+		// Metadata is stored directly at the real allocation address.
+		if (GetHeapPointer(Entry->DataAddress, Entry->DataAddress, Metadata))
+		{
+			Entry->DataAddress = Metadata.FakePointer;
+			Entry->DataSize = Metadata.FakeBytes;
+		}
+	}
+
+	return Status;
 }
 
 LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes)
@@ -910,7 +1068,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 
 	HeapMemMetadata Metadata;
 
-	LPVOID HeapPointer = GetHeapPointer(lpMem, Metadata);
+	LPVOID HeapPointer = GetRealHeapPointer(lpMem, Metadata);
 
 	if (!CheckHeapMem(hHeap, HeapPointer))
 	{
@@ -920,7 +1078,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 	// No prefix metadata: use the original HeapReAlloc
 	if (HeapPointer == lpMem)
 	{
-		return HeapReAlloc(hHeap, dwFlags, HeapPointer, dwBytes);
+		return HeapReAlloc(hHeap, dwFlags, lpMem, dwBytes);
 	}
 
 	// Calculate the existing padding sizes
@@ -931,7 +1089,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 		return nullptr;
 	}
 
-	SIZE_T PostBytes = Metadata.RealBytes - PreBytes - Metadata.FakeBytes;
+	SIZE_T PostBytes = PreBytes;
 
 	// Calculate the new physical allocation size
 	if (dwBytes > SIZE_MAX - PreBytes)
@@ -941,19 +1099,35 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 
 	SIZE_T NewBytes = PreBytes + dwBytes;
 
-	if (PostBytes > SIZE_MAX - NewBytes)
+	if (PostBytes < SIZE_MAX - NewBytes)
 	{
-		return nullptr;
+		NewBytes += PostBytes;
 	}
 
-	NewBytes += PostBytes;
+	// Save metadata locations
+	LPVOID OldMetadataAddress = reinterpret_cast<BYTE*>(Metadata.FakePointer) - MetadataOffset;
 
-	// Reallocate the original heap pointer
+	// Clear metadata before reallocating
+	SecureZeroMemory(Metadata.RealPointer, sizeof(HeapMemMetadata));
+	SecureZeroMemory(OldMetadataAddress, sizeof(HeapMemMetadata));
+
+	// Reallocate
 	LPVOID RealPointer = HeapReAlloc(hHeap, dwFlags, HeapPointer, NewBytes);
 
 	if (!RealPointer)
 	{
-		return nullptr;
+		NewBytes = PreBytes + dwBytes;
+
+		RealPointer = HeapReAlloc(hHeap, dwFlags, HeapPointer, NewBytes);
+
+		if (!RealPointer)
+		{
+			// Original allocation is still valid, Restore metadata
+			memcpy_s(Metadata.RealPointer, sizeof(HeapMemMetadata), &Metadata, sizeof(HeapMemMetadata));
+			memcpy_s(OldMetadataAddress, sizeof(HeapMemMetadata), &Metadata, sizeof(HeapMemMetadata));
+
+			return nullptr;
+		}
 	}
 
 	LPVOID FakePointer = reinterpret_cast<BYTE*>(RealPointer) + PreBytes;
@@ -961,7 +1135,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 	// Explicitly zero newly exposed application memory when requested
 	if ((dwFlags & HEAP_ZERO_MEMORY) && dwBytes > Metadata.FakeBytes)
 	{
-		ZeroMemory(reinterpret_cast<BYTE*>(FakePointer) + Metadata.FakeBytes, dwBytes - Metadata.FakeBytes);
+		SecureZeroMemory(reinterpret_cast<BYTE*>(FakePointer) + Metadata.FakeBytes, dwBytes - Metadata.FakeBytes);
 	}
 
 	// Update metadata
@@ -975,9 +1149,13 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 
 	LPVOID MetadataAddress = reinterpret_cast<BYTE*>(FakePointer) - MetadataOffset;
 
-	if (memcpy_s(MetadataAddress, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) != 0)
+	bool MetadataValid =
+		memcpy_s(MetadataAddress, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) == 0 &&
+		memcpy_s(RealPointer, sizeof(HeapMemMetadata), &NewMetadata, sizeof(HeapMemMetadata)) == 0;
+
+	if (!MetadataValid)
 	{
-		// Failed to set metadata, reset pointer
+		SecureZeroMemory(MetadataAddress, sizeof(HeapMemMetadata));
 		FakePointer = RealPointer;
 	}
 
@@ -1000,7 +1178,7 @@ SIZE_T WINAPI Utils::kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem)
 
 	HeapMemMetadata Metadata;
 
-	LPVOID RealPointer = GetHeapPointer(lpMem, Metadata);
+	LPVOID RealPointer = GetRealHeapPointer(lpMem, Metadata);
 
 	if (!CheckHeapMem(hHeap, RealPointer))
 	{
@@ -1024,9 +1202,19 @@ BOOL WINAPI Utils::kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMe
 		return FALSE;
 	}
 
-	HeapMemMetadata Metadata;
+	return HeapValidate(hHeap, dwFlags, GetRealHeapPointer(lpMem));
+}
 
-	return HeapValidate(hHeap, dwFlags, GetHeapPointer(lpMem, Metadata));
+BOOLEAN NTAPI Utils::ntdll_RtlValidateHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress)
+{
+	DEFINE_STATIC_PROC_ADDRESS(RtlValidateHeapProc, RtlValidateHeap, HeapValidate_out);
+
+	if (!RtlValidateHeap)
+	{
+		return FALSE;
+	}
+
+	return RtlValidateHeap(HeapHandle, Flags, GetRealHeapPointer(BaseAddress));
 }
 
 BOOLEAN NTAPI Utils::ntdll_RtlGetUserInfoHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID* UserValue, PULONG UserFlags)
@@ -1038,9 +1226,7 @@ BOOLEAN NTAPI Utils::ntdll_RtlGetUserInfoHeap(PVOID HeapHandle, ULONG Flags, PVO
 		return FALSE;
 	}
 
-	HeapMemMetadata Metadata;
-
-	return RtlGetUserInfoHeap(HeapHandle, Flags, GetHeapPointer(BaseAddress, Metadata), UserValue, UserFlags);
+	return RtlGetUserInfoHeap(HeapHandle, Flags, GetRealHeapPointer(BaseAddress), UserValue, UserFlags);
 }
 
 BOOLEAN NTAPI Utils::ntdll_RtlSetUserValueHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID UserValue)
@@ -1052,9 +1238,7 @@ BOOLEAN NTAPI Utils::ntdll_RtlSetUserValueHeap(PVOID HeapHandle, ULONG Flags, PV
 		return FALSE;
 	}
 
-	HeapMemMetadata Metadata;
-
-	return RtlSetUserValueHeap(HeapHandle, Flags, GetHeapPointer(BaseAddress, Metadata), UserValue);
+	return RtlSetUserValueHeap(HeapHandle, Flags, GetRealHeapPointer(BaseAddress), UserValue);
 }
 
 BOOLEAN NTAPI Utils::ntdll_RtlSetUserFlagsHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, ULONG UserFlagsReset, ULONG UserFlagsSet)
@@ -1066,9 +1250,7 @@ BOOLEAN NTAPI Utils::ntdll_RtlSetUserFlagsHeap(PVOID HeapHandle, ULONG Flags, PV
 		return FALSE;
 	}
 
-	HeapMemMetadata Metadata;
-
-	return RtlSetUserFlagsHeap(HeapHandle, Flags, GetHeapPointer(BaseAddress, Metadata), UserFlagsReset, UserFlagsSet);
+	return RtlSetUserFlagsHeap(HeapHandle, Flags, GetRealHeapPointer(BaseAddress), UserFlagsReset, UserFlagsSet);
 }
 
 bool Utils::InitUpTimeOffsets()

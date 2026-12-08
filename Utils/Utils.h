@@ -2,6 +2,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <winternl.h>
 #include <string>
 #include "Wrappers\wrapper.h"
 #include "External\MemoryModule\MemoryModule.h"
@@ -9,6 +10,35 @@
 #ifndef _TIMERAPI_H_
 #include "winmm.h"
 #endif
+
+typedef struct _DX_RTL_HEAP_WALK_ENTRY
+{
+	PVOID DataAddress;
+	SIZE_T DataSize;
+	UCHAR OverheadBytes;
+	UCHAR SegmentIndex;
+	USHORT Flags;
+
+	union
+	{
+		struct
+		{
+			SIZE_T Settable;
+			USHORT TagIndex;
+			USHORT AllocatorBackTraceIndex;
+			ULONG Reserved[2];
+		} Block;
+
+		struct
+		{
+			ULONG CommittedSize;
+			ULONG UnCommittedSize;
+			PVOID FirstEntry;
+			PVOID LastEntry;
+		} Segment;
+	} u;
+
+} DX_RTL_HEAP_WALK_ENTRY, * PDX_RTL_HEAP_WALK_ENTRY;
 
 namespace Utils
 {
@@ -22,6 +52,7 @@ namespace Utils
 	EXPORT_OUT_WRAPPED_PROC(VirtualAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapFree, unused);
+	EXPORT_OUT_WRAPPED_PROC(HeapWalk, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapReAlloc, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapSize, unused);
 	EXPORT_OUT_WRAPPED_PROC(HeapValidate, unused);
@@ -49,6 +80,8 @@ namespace Utils
 		~ScopedThreadPriority();
 	};
 
+	typedef LONG DX_NTSTATUS;
+
 	void Shell(const char*);
 	void ConfigureDpiAwareness();
 	FARPROC GetProcAddress(HMODULE hModule, LPCSTR FunctionName, FARPROC SetReturnValue);
@@ -62,9 +95,13 @@ namespace Utils
 	LPVOID WINAPI kernel_VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect);
 	LPVOID WINAPI kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes);
 	BOOL WINAPI kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
+	BOOLEAN NTAPI ntdll_RtlFreeHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress);
+	BOOL WINAPI kernel_HeapWalk(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry);
+	NTSTATUS NTAPI ntdll_RtlWalkHeap(PVOID HeapHandle, PDX_RTL_HEAP_WALK_ENTRY Entry);
 	LPVOID WINAPI kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
 	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
 	BOOL WINAPI kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
+	BOOLEAN NTAPI ntdll_RtlValidateHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress);
 	BOOLEAN NTAPI ntdll_RtlGetUserInfoHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID* UserValue, PULONG UserFlags);
 	BOOLEAN NTAPI ntdll_RtlSetUserValueHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID UserValue);
 	BOOLEAN NTAPI ntdll_RtlSetUserFlagsHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, ULONG UserFlagsReset, ULONG UserFlagsSet);
