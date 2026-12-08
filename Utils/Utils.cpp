@@ -836,8 +836,11 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 	SIZE_T ExtraBytes = dwBytes / 16;
 	ExtraBytes = (ExtraBytes + HeapAlignment - 1) & ~(HeapAlignment - 1);
 
+	// Check qualification before applying pre-buffer bytes
 	SIZE_T PreBytes = 0;
-	if (ExtraBytes > MetadataOffset * 2 && dwBytes >= 472 * 464 * 2)
+	if (ExtraBytes > MetadataOffset * 2 &&		// There is enough room for the metadata
+		!(dwFlags & HEAP_CREATE_HARDENED) &&	// The heap is not hardened, which applies pointer obfuscation
+		dwBytes >= 472 * 464 * 2)				// Size of heap which has potential issues
 	{
 		PreBytes = ExtraBytes;
 	}
