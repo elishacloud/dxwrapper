@@ -107,15 +107,6 @@ typedef BOOL(WINAPI* PFN_SetProcessValidCallTargets)(HANDLE Process, PVOID Virtu
 #define DX_RTL_HEAP_BUSY 0x0001
 #define DX_RTL_HEAP_SEGMENT 0x0002
 
-//
-// User-Defined Heap Allocation Flags and Classes
-//
-#define HEAP_SETTABLE_USER_VALUE                            0x00000100
-#define HEAP_SETTABLE_USER_FLAG1                            0x00000200
-#define HEAP_SETTABLE_USER_FLAG2                            0x00000400
-#define HEAP_SETTABLE_USER_FLAG3                            0x00000800
-#define HEAP_SETTABLE_USER_FLAGS                            0x00000E00
-
 namespace Utils
 {
 	const HeapSizeProc RealHeapSize = HeapSize;
@@ -835,8 +826,8 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 		return nullptr;
 	}
 
-	// Don't modify zero-byte allocations
-	if (!dwBytes)
+	// Don't modify zero-byte or non-serialized allocations
+	if (!dwBytes || (dwFlags & HEAP_NO_SERIALIZE))
 	{
 		return HeapAlloc(hHeap, dwFlags, dwBytes);
 	}
@@ -847,9 +838,7 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 
 	// Check qualification before applying pre-buffer bytes
 	SIZE_T PreBytes = 0;
-	if (ExtraBytes > MetadataOffset * 2 &&		// There is enough room for the two sets of metadata
-		!(dwFlags & (HEAP_SETTABLE_USER_VALUE | HEAP_SETTABLE_USER_FLAGS)) &&	// The heap is using user flags or values, which break with pre-buffer bytes
-		dwBytes >= 472 * 464 * 2)				// Size of heap which has potential issues
+	if (ExtraBytes > MetadataOffset * 2 && dwBytes >= 472 * 464 * 2)
 	{
 		PreBytes = ExtraBytes;
 	}
