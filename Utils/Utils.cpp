@@ -210,6 +210,18 @@ namespace Utils
 		return GetRealHeapPointer(lpMem, Metadata);
 	}
 
+	static inline bool CheckHeapPointer(HANDLE hHeap, LPCVOID lpMem)
+	{
+		__try
+		{
+			return HeapValidate(hHeap, 0, lpMem) != FALSE;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER)
+		{
+			return false;
+		}
+	}
+
 	// Strictures
 	struct type_dll
 	{
@@ -276,7 +288,6 @@ namespace Utils
 	constexpr uint64_t PerformanceFrequency_cap = 0xFFFFFFFF;
 
 	// Function declarations
-	bool CheckHeapMem(HANDLE hHeap, LPCVOID lpMem);
 	ULONGLONG GetTickCount64_Emulated();
 	void InitializeASI(HMODULE hModule);
 	void FindFiles(WIN32_FIND_DATAW*);
@@ -783,40 +794,6 @@ LPVOID WINAPI Utils::kernel_VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD 
 	return VirtualAlloc(lpAddress, dwSize, flAllocationType, flProtect);
 }
 
-bool Utils::CheckHeapMem(HANDLE hHeap, LPCVOID lpMem)
-{
-	if (!lpMem)
-	{
-		return false;
-	}
-
-	MEMORY_BASIC_INFORMATION mbi = {};
-
-	if (!VirtualQuery(lpMem, &mbi, sizeof(mbi)))
-	{
-		return false;
-	}
-
-	if (mbi.State != MEM_COMMIT)
-	{
-		return false;
-	}
-
-	if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))
-	{
-		return false;
-	}
-
-	__try
-	{
-		return HeapValidate(hHeap, 0, lpMem) != FALSE;
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER)
-	{
-		return false;
-	}
-}
-
 LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes)
 {
 	DEFINE_STATIC_PROC_ADDRESS(HeapAllocProc, HeapAlloc, HeapAlloc_out);
@@ -903,14 +880,14 @@ BOOL WINAPI Utils::kernel_HeapFree(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem)
 		return HeapFree(hHeap, dwFlags, lpMem);
 	}
 
-	LPVOID HeapPointer = GetRealHeapPointer(lpMem);
+	LPVOID RealPointer = GetRealHeapPointer(lpMem);
 
-	if (!CheckHeapMem(hHeap, HeapPointer))
+	if (!CheckHeapPointer(hHeap, RealPointer))
 	{
 		return FALSE;
 	}
 
-	return HeapFree(hHeap, dwFlags, HeapPointer);
+	return HeapFree(hHeap, dwFlags, RealPointer);
 }
 
 BOOLEAN NTAPI Utils::ntdll_RtlFreeHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress)
@@ -927,14 +904,14 @@ BOOLEAN NTAPI Utils::ntdll_RtlFreeHeap(PVOID HeapHandle, ULONG Flags, PVOID Base
 		return RtlFreeHeap(HeapHandle, Flags, BaseAddress);
 	}
 
-	LPVOID HeapPointer = GetRealHeapPointer(BaseAddress);
+	LPVOID RealPointer = GetRealHeapPointer(BaseAddress);
 
-	if (!CheckHeapMem(HeapHandle, HeapPointer))
+	if (!CheckHeapPointer(HeapHandle, RealPointer))
 	{
 		return FALSE;
 	}
 
-	return RtlFreeHeap(HeapHandle, Flags, HeapPointer);
+	return RtlFreeHeap(HeapHandle, Flags, RealPointer);
 }
 
 BOOL WINAPI Utils::kernel_HeapWalk(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry)
@@ -1071,7 +1048,7 @@ LPVOID WINAPI Utils::kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMe
 
 	LPVOID HeapPointer = GetRealHeapPointer(lpMem, Metadata);
 
-	if (!CheckHeapMem(hHeap, HeapPointer))
+	if (!CheckHeapPointer(hHeap, HeapPointer))
 	{
 		return nullptr;
 	}
@@ -1181,7 +1158,7 @@ SIZE_T WINAPI Utils::kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem)
 
 	LPVOID RealPointer = GetRealHeapPointer(lpMem, Metadata);
 
-	if (!CheckHeapMem(hHeap, RealPointer))
+	if (!CheckHeapPointer(hHeap, RealPointer))
 	{
 		return SIZE_T(-1);
 	}
