@@ -792,27 +792,27 @@ void InitDDraw()
 		HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
 		if (gdi32)
 		{
-			GetDeviceCaps_out = (FARPROC)Hook::HotPatch(GetProcAddress(gdi32, "GetDeviceCaps"), "GetDeviceCaps", gdi_GetDeviceCaps);
+			Hook::HotPatch(GetProcAddress(gdi32, "GetDeviceCaps"), "GetDeviceCaps", gdi_GetDeviceCaps, GetDeviceCaps_out);
 		}
 		if (user32)
 		{
-			CreateWindowExA_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "CreateWindowExA"), "CreateWindowExA", user_CreateWindowExA);
-			CreateWindowExW_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "CreateWindowExW"), "CreateWindowExW", user_CreateWindowExW);
-			DestroyWindow_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "DestroyWindow"), "DestroyWindow", user_DestroyWindow);
-			GetSystemMetrics_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "GetSystemMetrics"), "GetSystemMetrics", user_GetSystemMetrics);
-			//GetWindowLongA_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "GetWindowLongA"), "GetWindowLongA", user_GetWindowLongA);
-			//GetWindowLongW_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "GetWindowLongW"), "GetWindowLongW", user_GetWindowLongW);
-			//SetWindowLongA_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "SetWindowLongA"), "SetWindowLongA", user_SetWindowLongA);
-			//SetWindowLongW_out = (FARPROC)Hook::HotPatch(GetProcAddress(user32, "SetWindowLongW"), "SetWindowLongW", user_SetWindowLongW);
+			Hook::HotPatch(GetProcAddress(user32, "CreateWindowExA"), "CreateWindowExA", user_CreateWindowExA, CreateWindowExA_out);
+			Hook::HotPatch(GetProcAddress(user32, "CreateWindowExW"), "CreateWindowExW", user_CreateWindowExW, CreateWindowExW_out);
+			Hook::HotPatch(GetProcAddress(user32, "DestroyWindow"), "DestroyWindow", user_DestroyWindow, DestroyWindow_out);
+			Hook::HotPatch(GetProcAddress(user32, "GetSystemMetrics"), "GetSystemMetrics", user_GetSystemMetrics, GetSystemMetrics_out);
+			//Hook::HotPatch(GetProcAddress(user32, "GetWindowLongA"), "GetWindowLongA", user_GetWindowLongA, GetWindowLongA_out);
+			//Hook::HotPatch(GetProcAddress(user32, "GetWindowLongW"), "GetWindowLongW", user_GetWindowLongW, GetWindowLongW_out);
+			//Hook::HotPatch(GetProcAddress(user32, "SetWindowLongA"), "SetWindowLongA", user_SetWindowLongA, SetWindowLongA_out);
+			//Hook::HotPatch(GetProcAddress(user32, "SetWindowLongW"), "SetWindowLongW", user_SetWindowLongW, SetWindowLongW_out);
 		}
 		if (kernel32)
 		{
 			Logging::Log() << "Installing Kernel32 hooks";
-			if (!Utils::GetDiskFreeSpaceA_out) Utils::GetDiskFreeSpaceA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceA"), "GetDiskFreeSpaceA", Utils::kernel_GetDiskFreeSpaceA);
-			if (!Utils::GetDiskFreeSpaceExA_out) Utils::GetDiskFreeSpaceExA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceExA"), "GetDiskFreeSpaceExA", Utils::kernel_GetDiskFreeSpaceExA);
-			if (!Utils::CreateThread_out) Utils::CreateThread_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread);
-			if (!Utils::CreateFileA_out) Utils::CreateFileA_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "CreateFileA"), "CreateFileA", Utils::kernel_CreateFileA);
-			if (!Utils::VirtualAlloc_out) Utils::VirtualAlloc_out = (FARPROC)Hook::HotPatch(GetProcAddress(kernel32, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc);
+			if (!Utils::GetDiskFreeSpaceA_out) Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceA"), "GetDiskFreeSpaceA", Utils::kernel_GetDiskFreeSpaceA, Utils::GetDiskFreeSpaceA_out);
+			if (!Utils::GetDiskFreeSpaceExA_out) Hook::HotPatch(GetProcAddress(kernel32, "GetDiskFreeSpaceExA"), "GetDiskFreeSpaceExA", Utils::kernel_GetDiskFreeSpaceExA, Utils::GetDiskFreeSpaceExA_out);
+			if (!Utils::CreateThread_out) Hook::HotPatch(GetProcAddress(kernel32, "CreateThread"), "CreateThread", Utils::kernel_CreateThread, Utils::CreateThread_out);
+			if (!Utils::CreateFileA_out) Hook::HotPatch(GetProcAddress(kernel32, "CreateFileA"), "CreateFileA", Utils::kernel_CreateFileA, Utils::CreateFileA_out);
+			if (!Utils::VirtualAlloc_out) Hook::HotPatch(GetProcAddress(kernel32, "VirtualAlloc"), "VirtualAlloc", Utils::kernel_VirtualAlloc, Utils::VirtualAlloc_out);
 		}
 		if (!Config.DisableHeapManagement)
 		{
@@ -827,7 +827,7 @@ void InitDDraw()
 			};
 
 			// Note: order of hooking Heap functions makes a difference:
-			// HeapValidate should be first and HeapAlloc last, HeapSize needs to be before HeapWalk
+			// HeapSize needs to be before HeapWalk and HeapAlloc needs to be last
 			const HEAP_HOOKS HeapHookList[] = {
 				{
 					Utils::HeapValidate_out,
@@ -912,7 +912,7 @@ void InitDDraw()
 						FARPROC addr = GetProcAddress(entry.dll, entry.name);
 						if (addr)
 						{
-							hooks.ProcOut = (FARPROC)Hook::HotPatch(addr, entry.name, entry.ProcIn);
+							Hook::HotPatch(addr, entry.name, entry.ProcIn, hooks.ProcOut);
 						}
 					}
 				}

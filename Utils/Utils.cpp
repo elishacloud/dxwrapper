@@ -2309,8 +2309,8 @@ void Utils::DisableGameUX()
 	HMODULE h_kernel32 = GetModuleHandleA("kernel32");
 	if (h_kernel32)
 	{
-		InterlockedExchangePointer((PVOID*)&p_CreateProcessA, Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessA"), "CreateProcessA", *kernel_CreateProcessA));
-		InterlockedExchangePointer((PVOID*)&p_CreateProcessW, Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessW"), "CreateProcessW", *kernel_CreateProcessW));
+		Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessA"), "CreateProcessA", *kernel_CreateProcessA, p_CreateProcessA);
+		Hook::HotPatch(GetProcAddress(h_kernel32, "CreateProcessW"), "CreateProcessW", *kernel_CreateProcessW, p_CreateProcessW);
 	}
 }
 
