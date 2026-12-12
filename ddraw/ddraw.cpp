@@ -826,8 +826,7 @@ void InitDDraw()
 				} AddrName[3];
 			};
 
-			// Note: order of hooking Heap functions makes a difference:
-			// HeapSize needs to be before HeapWalk and HeapAlloc needs to be last
+			// Note: HeapAlloc needs to be last
 			const HEAP_HOOKS HeapHookList[] = {
 				{
 					Utils::HeapValidate_out,

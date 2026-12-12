@@ -99,8 +99,8 @@ namespace Utils
 	BOOL WINAPI kernel_HeapWalk(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry);
 	NTSTATUS NTAPI ntdll_RtlWalkHeap(PVOID HeapHandle, PDX_RTL_HEAP_WALK_ENTRY Entry);
 	LPVOID WINAPI kernel_HeapReAlloc(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem, SIZE_T dwBytes);
-	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
-	BOOL WINAPI kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPCVOID lpMem);
+	SIZE_T WINAPI kernel_HeapSize(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
+	BOOL WINAPI kernel_HeapValidate(HANDLE hHeap, DWORD dwFlags, LPVOID lpMem);
 	BOOLEAN NTAPI ntdll_RtlValidateHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress);
 	BOOLEAN NTAPI ntdll_RtlGetUserInfoHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID* UserValue, PULONG UserFlags);
 	BOOLEAN NTAPI ntdll_RtlSetUserValueHeap(PVOID HeapHandle, ULONG Flags, PVOID BaseAddress, PVOID UserValue);
