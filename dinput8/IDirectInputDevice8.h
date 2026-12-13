@@ -104,6 +104,14 @@ public:
 		if (!IsSameComObject(ProxyInterfaceA, ProxyInterfaceW))
 		{
 			Logging::Log() << __FUNCTION__ << " Warning: ProxyInterfaceA and ProxyInterfaceW identities don't match: " << ProxyInterfaceA << " " << ProxyInterfaceW;
+			if (!ProxyInterfaceA)
+			{
+				ProxyInterfaceW->QueryInterface(IID_IUnknown, reinterpret_cast<LPVOID*>(&ProxyInterfaceA));
+			}
+			if (!ProxyInterfaceW)
+			{
+				ProxyInterfaceA->QueryInterface(IID_IUnknown, reinterpret_cast<LPVOID*>(&ProxyInterfaceW));
+			}
 		}
 
 		ProcessID = GetCurrentProcessId();
