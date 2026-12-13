@@ -902,6 +902,14 @@ void InitDDraw()
 				}
 			};
 
+			Utils::g_SafeMemcpyTlsIndex = TlsAlloc();
+
+			if (Utils::g_SafeMemcpyTlsIndex == TLS_OUT_OF_INDEXES)
+			{
+				// Handle initialization failure
+				Logging::Log() << __FUNCTION__ << " Error: g_SafeMemcpyTlsIndex initialization failure!";
+			}
+
 			for (const auto& hooks : HeapHookList)
 			{
 				for (const auto& entry : hooks.AddrName)

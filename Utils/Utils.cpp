@@ -115,6 +115,8 @@ namespace Utils
 	RtlValidateHeapProc RealRtlValidateHeap = nullptr;
 	HeapValidateProc RealHeapValidate = nullptr;
 
+	DWORD g_SafeMemcpyTlsIndex = TLS_OUT_OF_INDEXES;
+
 	constexpr SIZE_T HeapAlignment = 16;	// To handle HEAP_CREATE_ALIGN_16
 
 	struct HeapMemMetadata {
@@ -156,9 +158,27 @@ namespace Utils
 
 	static inline bool SafeReadMemory(const void* src, void* dst, size_t size)
 	{
+#ifdef DEBUG
 		SIZE_T bytesRead = 0;
 
 		return ReadProcessMemory(GetCurrentProcess(), src, dst, size, &bytesRead) && bytesRead == size;
+#else
+		bool previous = (TlsGetValue(g_SafeMemcpyTlsIndex) != nullptr);
+
+		TlsSetValue(g_SafeMemcpyTlsIndex, (LPVOID)1);
+
+		__try
+		{
+			memcpy(dst, src, size);
+			TlsSetValue(g_SafeMemcpyTlsIndex, previous ? (LPVOID)1 : nullptr);
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER)
+		{
+			TlsSetValue(g_SafeMemcpyTlsIndex, previous ? (LPVOID)1 : nullptr);
+			return false;
+		}
+#endif // DEBUG
 	}
 
 	static inline bool GetHeapPointer(LPVOID lpMem, LPVOID lpMetadata, HeapMemMetadata& Metadata)

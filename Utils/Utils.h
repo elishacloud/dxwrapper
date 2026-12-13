@@ -66,6 +66,8 @@ namespace Utils
 	EXPORT_OUT_WRAPPED_PROC(timeGetTime, unused);
 	EXPORT_OUT_WRAPPED_PROC(timeGetSystemTime, unused);
 
+	extern DWORD g_SafeMemcpyTlsIndex;
+
 	struct ScopedThreadPriority
 	{
 	private:

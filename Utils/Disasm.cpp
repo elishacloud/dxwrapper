@@ -190,6 +190,12 @@ LONG WINAPI Utils::VectoredExceptionHandler(EXCEPTION_POINTERS* ExceptionInfo)
 			return EXCEPTION_CONTINUE_SEARCH;
 		}
 
+		// Check if it is in the HeapValidate SafeMemcpy
+		if (ExceptionInfo->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && TlsGetValue(g_SafeMemcpyTlsIndex) != nullptr)
+		{
+			return EXCEPTION_CONTINUE_SEARCH;
+		}
+
 		const DWORD code = ExceptionInfo->ExceptionRecord->ExceptionCode;
 		void* faultAddr = ExceptionInfo->ExceptionRecord->ExceptionAddress;
 
