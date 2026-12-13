@@ -812,8 +812,8 @@ LPVOID WINAPI Utils::kernel_HeapAlloc(HANDLE hHeap, DWORD dwFlags, SIZE_T dwByte
 		return nullptr;
 	}
 
-	// Don't modify zero-byte or non-serialized allocations
-	if (!dwBytes || (dwFlags & HEAP_NO_SERIALIZE))
+	// Don't modify small allocations or non-serialized allocations
+	if (dwBytes < 256 || (dwFlags & HEAP_NO_SERIALIZE))
 	{
 		return HeapAlloc(hHeap, dwFlags, dwBytes);
 	}
