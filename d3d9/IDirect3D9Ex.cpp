@@ -650,6 +650,10 @@ HRESULT m_IDirect3D9Ex::CreateDeviceT(DEVICEDETAILS& DeviceDetails, UINT Adapter
 				Utils::ClipMouseCursor(DeviceDetails.DeviceWindow, WndDataStruct->ClipWidth, WndDataStruct->ClipHeight);
 			}
 		}
+
+		LOG_ONCE("Environment is " << (
+			Utils::IsWineD3D() ? (Utils::IsWine() ? "Wine (using WineD3D)" : "WineD3D") :
+			Utils::IsWine() ? "Wine (not using WineD3D)" : "not using Wine"));
 	}
 
 	return hr;

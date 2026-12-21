@@ -1835,58 +1835,81 @@ void Utils::CheckMessageQueue(HWND hWnd)
 
 bool Utils::IsWindowsVistaOrNewer()
 {
-	HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
-
-	if (hKernel32)
+	static bool IsWindowsVistaOrNewer = []()
 	{
-		// Check if any Windows Vista+ APIs exist
-		if (GetProcAddress(hKernel32, "GetTickCount64") &&
+		HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
+
+		// Check if the Windows Vista+ APIs exist
+		return hKernel32 &&
+			GetProcAddress(hKernel32, "GetTickCount64") &&
 			GetProcAddress(hKernel32, "InitializeCriticalSectionEx") &&
 			GetProcAddress(hKernel32, "CancelSynchronousIo") &&
-			GetProcAddress(hKernel32, "FlushProcessWriteBuffers"))
-		{
-			return true; // Windows Vista or newer
-		}
-	}
+			GetProcAddress(hKernel32, "FlushProcessWriteBuffers");
+	}();
 
-	return false; // Older than Windows Vista
+	return IsWindowsVistaOrNewer;
 }
 
 bool Utils::IsWindows7OrNewer()
 {
-	HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
-
-	if (hKernel32)
+	static bool IsWindows7OrNewer = []()
 	{
-		// Check if any Windows 7+ APIs exist
-		if (GetProcAddress(hKernel32, "TryAcquireSRWLockExclusive") &&
+		HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
+
+		// Check if the Windows 7+ APIs exist
+		return hKernel32 &&
+			GetProcAddress(hKernel32, "TryAcquireSRWLockExclusive") &&
 			GetProcAddress(hKernel32, "SetThreadGroupAffinity") &&
 			GetProcAddress(hKernel32, "SetSearchPathMode") &&
-			GetProcAddress(hKernel32, "GetLogicalProcessorInformationEx"))
-		{
-			return true; // Windows 7 or newer
-		}
-	}
+			GetProcAddress(hKernel32, "GetLogicalProcessorInformationEx");
+	}();
 
-	return false; // Older than Windows 7
+	return IsWindows7OrNewer;
 }
 
 bool Utils::IsWindows8OrNewer()
 {
-	HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
-
-	if (hKernel32)
+	static bool IsWindows8OrNewer = []()
 	{
-		// Check for several Windows 8+ APIs
-		if (GetProcAddress(hKernel32, "GetSystemTimePreciseAsFileTime") &&
-			GetProcAddress(hKernel32, "GetNumaNodeProcessorMaskEx") &&
-			GetProcAddress(hKernel32, "GetNumaProximityNodeEx"))
-		{
-			return true; // Windows 8 or newer
-		}
-	}
+		HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
 
-	return false; // Older than Windows 8
+		// Check if the Windows 8+ APIs exist
+		return hKernel32 &&
+			GetProcAddress(hKernel32, "GetSystemTimePreciseAsFileTime") &&
+			GetProcAddress(hKernel32, "GetNumaNodeProcessorMaskEx") &&
+			GetProcAddress(hKernel32, "GetNumaProximityNodeEx");
+	}();
+
+	return IsWindows8OrNewer;
+}
+
+bool Utils::IsWine()
+{
+	static bool IsWine = []()
+	{
+		HMODULE hNtdll = GetModuleHandleA("ntdll.dll");
+
+		// Check if the Wine API exists
+		return hNtdll &&
+			GetProcAddress(hNtdll, "wine_get_version");
+	}();
+
+	return IsWine;
+}
+
+// Make sure this is evaluated only after the relevant graphics DLL has been loaded
+bool Utils::IsWineD3D()
+{
+	static bool IsWineD3D = []()
+	{
+		HMODULE hWineD3D = GetModuleHandleA("wined3d.dll");
+
+		// Check if the WineD3D APIs exist
+		return hWineD3D &&
+			GetProcAddress(hWineD3D, "wined3d_create");
+	}();
+
+	return IsWineD3D;
 }
 
 void Utils::GetGammaSettings()

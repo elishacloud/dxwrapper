@@ -130,6 +130,8 @@ namespace Utils
 	bool IsWindowsVistaOrNewer();
 	bool IsWindows7OrNewer();
 	bool IsWindows8OrNewer();
+	bool IsWine();
+	bool IsWineD3D();
 	void GetGammaSettings();
 	void GetScreenSettings();
 	void ResetScreenSettings();

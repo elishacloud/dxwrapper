@@ -266,10 +266,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID lpReserved)
 		Logging::Log() << GetCommandLineW();
 		Logging::LogGameType();
 		Logging::LogCompatLayer();
-		Logging::Log() << "Windows is newer than," <<
-			" Windows Vista: " << Utils::IsWindowsVistaOrNewer() <<
-			" Windows 7: " << Utils::IsWindows7OrNewer() <<
-			" Windows 8: " << Utils::IsWindows8OrNewer();
+		Logging::Log() << "Windows is " << (
+			Utils::IsWindows8OrNewer() ? "newer than Windows 8" :
+			Utils::IsWindows7OrNewer() ? "newer than Windows 7" :
+			Utils::IsWindowsVistaOrNewer() ? "newer than Windows Vista" : "older than Windows Vista");
 
 		// Check system modules
 		if (Config.Dd7to9 && Utils::CheckIfSystemModuleLoaded("ddraw.dll"))
