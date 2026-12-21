@@ -904,6 +904,7 @@ void m_IDirect3D9Ex::GetFinalPresentParameter(D3DPRESENT_PARAMETERS* pPresentati
 		DeviceDetails.BufferWidth = pPresentationParameters->BackBufferWidth ? pPresentationParameters->BackBufferWidth : DeviceDetails.BufferWidth;
 		DeviceDetails.BufferHeight = pPresentationParameters->BackBufferHeight ? pPresentationParameters->BackBufferHeight : DeviceDetails.BufferHeight;
 		DeviceDetails.IsWindowMode = pPresentationParameters->Windowed;
+		DeviceDetails.PresentationInterval = pPresentationParameters->PresentationInterval;
 	}
 }
 

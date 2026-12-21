@@ -2806,12 +2806,16 @@ void m_IDirect3DDevice9Ex::LimitFrameRate()
 		return;
 	}
 
-	const UINT DwmInterval = max(1U, static_cast<UINT>(round(FPS) / 4.0f));
-
-	// Wait for DWM to finish displaying outstanding frames
-	if (Counter.FrameCounter % DwmInterval == 0)
+	// Only flush Dwm when using immediate presentation interval
+	if (DeviceDetails.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE)
 	{
-		DwmFlush();
+		const UINT DwmInterval = max(1U, static_cast<UINT>(round(FPS) / 4.0f));
+
+		// Wait for DWM to finish displaying outstanding frames
+		if (Counter.FrameCounter % DwmInterval == 0)
+		{
+			DwmFlush();
+		}
 	}
 
 	// Get performance frequency
