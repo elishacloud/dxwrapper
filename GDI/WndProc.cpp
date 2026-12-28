@@ -296,7 +296,7 @@ LRESULT CALLBACK WndProc::Handler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lPa
 {
 	if (Msg != WM_PAINT)
 	{
-		//Logging::Log() << __FUNCTION__ << " " << hWnd << " " << Logging::hex(Msg) << " " << wParam << " " << lParam << " IsIconic: " << IsIconic(hWnd) << " IsForeground: " << IsForeground(hWnd);
+		//Logging::Log() << __FUNCTION__ << " " << hWnd << " " << (WMMSG)Msg << " " << wParam << " " << lParam << " IsIconic: " << IsIconic(hWnd) << " IsForeground: " << IsForeground(hWnd);
 	}
 
 	// Validate window handle
@@ -480,7 +480,7 @@ LRESULT CALLBACK WndProc::Handler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lPa
 		if (pDataStruct->IsDirectDraw && (Config.EnableWindowMode && pDataStruct->IsExclusiveMode))
 		{
 			LOG_LIMIT(3, __FUNCTION__ << " Warning: filtering WM_NCACTIVATE when forcing windowed mode. " <<
-				hWnd << " " << Logging::hex(Msg) << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
+				hWnd << " " << (WMMSG)Msg << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
 			return DefWndProc(hWnd, Msg, wParam, lParam);
 		}
 		break;
@@ -533,7 +533,7 @@ LRESULT CALLBACK WndProc::Handler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lPa
 		if (pDataStruct->IsCreatingDevice)
 		{
 			LOG_LIMIT(3, __FUNCTION__ << " Warning: filtering some messages when creating device. " <<
-				hWnd << " " << Logging::hex(Msg) << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
+				hWnd << " " << (WMMSG)Msg << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
 			return DefWndProc(hWnd, Msg, wParam, lParam);
 		}
 		break;
@@ -556,7 +556,7 @@ LRESULT CALLBACK WndProc::Handler(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lPa
 		if (pDataStruct->IsCreatingDevice)
 		{
 			LOG_LIMIT(3, __FUNCTION__ << " Warning: filtering some messages when creating device. " <<
-				hWnd << " " << Logging::hex(Msg) << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
+				hWnd << " " << (WMMSG)Msg << " " << wParam << " " << lParam << " IsIconic: " << IsWindowIconic);
 			return DefWndProc(hWnd, Msg, wParam, lParam);
 		}
 		break;
