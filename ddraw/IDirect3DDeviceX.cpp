@@ -557,6 +557,7 @@ HRESULT m_IDirect3DDeviceX::Execute(LPDIRECT3DEXECUTEBUFFER lpDirect3DExecuteBuf
 					if (pSrcMatrix && pDestMatrix)
 					{
 						*pDestMatrix = *pSrcMatrix;
+						UpdateBoundMatrix(matrixLoad[i].hDestMatrix);
 					}
 					else
 					{
@@ -585,6 +586,7 @@ HRESULT m_IDirect3DDeviceX::Execute(LPDIRECT3DEXECUTEBUFFER lpDirect3DExecuteBuf
 					if (pSrcMatrix1 && pSrcMatrix2 && pDestMatrix)
 					{
 						*pDestMatrix = MatrixMultiply(*pSrcMatrix1, *pSrcMatrix2);
+						UpdateBoundMatrix(matrixMultiply[i].hDestMatrix);
 					}
 					else
 					{
@@ -611,6 +613,7 @@ HRESULT m_IDirect3DDeviceX::Execute(LPDIRECT3DEXECUTEBUFFER lpDirect3DExecuteBuf
 					D3DMATRIX* pMatrix = GetMatrix(state[i].dwArg[0]);
 					if (pMatrix)
 					{
+						BoundMatrixMap[(DWORD)state[i].dtstTransformStateType] = state[i].dwArg[0];
 						SetTransform(state[i].dtstTransformStateType, pMatrix);
 					}
 					else
@@ -1282,6 +1285,22 @@ HRESULT m_IDirect3DDeviceX::CreateMatrix(LPD3DMATRIXHANDLE lpD3DMatHandle)
 	return GetProxyInterfaceV1()->CreateMatrix(lpD3DMatHandle);
 }
 
+void m_IDirect3DDeviceX::UpdateBoundMatrix(D3DMATRIXHANDLE MatrixHandle)
+{
+	D3DMATRIX* pMatrix = GetMatrix(MatrixHandle);
+	if (!pMatrix)
+	{
+		return;
+	}
+	for (const auto& entry : BoundMatrixMap)
+	{
+		if (entry.second == MatrixHandle)
+		{
+			SetTransform((D3DTRANSFORMSTATETYPE)entry.first, pMatrix);
+		}
+	}
+}
+
 HRESULT m_IDirect3DDeviceX::SetMatrix(D3DMATRIXHANDLE D3DMatHandle, const LPD3DMATRIX lpD3DMatrix)
 {
 	Logging::LogDebug() << __FUNCTION__ << " (" << this << ")";
@@ -1294,6 +1313,7 @@ HRESULT m_IDirect3DDeviceX::SetMatrix(D3DMATRIXHANDLE D3DMatHandle, const LPD3DM
 		}
 
 		MatrixMap[D3DMatHandle] = *lpD3DMatrix;
+		UpdateBoundMatrix(D3DMatHandle);
 
 		return D3D_OK;
 	}
@@ -1339,6 +1359,10 @@ HRESULT m_IDirect3DDeviceX::DeleteMatrix(D3DMATRIXHANDLE D3DMatHandle)
 		}
 
 		MatrixMap.erase(D3DMatHandle);
+		for (auto it = BoundMatrixMap.begin(); it != BoundMatrixMap.end();)
+		{
+			it = (it->second == D3DMatHandle) ? BoundMatrixMap.erase(it) : std::next(it);
+		}
 
 		return D3D_OK;
 	}

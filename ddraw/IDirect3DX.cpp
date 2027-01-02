@@ -1048,12 +1048,16 @@ HRESULT m_IDirect3DX::EnumDevices7(LPD3DENUMDEVICESCALLBACK7 lpEnumDevicesCallba
 				ConvertDeviceDesc(DeviceDesc7, Caps9, D9Cache.dwDeviceZBufferBitDepth, nullptr, DirectXVersion);
 				ConvertDeviceDesc(D3DSWDevDesc, DeviceDesc7);
 
+				// Software devices have no hardware description. Games check dcmColorModel in the
+				// hardware description to tell hardware devices from software emulation.
+				if (Type == D3DDEVTYPE_RAMP || Type == D3DDEVTYPE_RGB)
+				{
+					D3DDRVDevDesc = {};
+				}
+
 				// Special handling for Ramp
 				if (Type == D3DDEVTYPE_RAMP)
 				{
-					D3DDRVDevDesc.dwFlags = 0;
-					D3DDRVDevDesc.dcmColorModel = D3DCOLOR_MONO;
-
 					D3DSWDevDesc.dwFlags = 0;
 					D3DSWDevDesc.dcmColorModel = D3DCOLOR_MONO;
 				}

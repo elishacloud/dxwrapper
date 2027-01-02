@@ -306,6 +306,11 @@ private:
 	// Matrix map
 	std::unordered_map<D3DMATRIXHANDLE, D3DMATRIX> MatrixMap;
 
+	// Matrix handles currently bound by D3DOP_STATETRANSFORM. Direct3D 1-3 keeps the
+	// handle bound, so later changes to the matrix must reach the transform state.
+	std::unordered_map<DWORD, D3DMATRIXHANDLE> BoundMatrixMap;
+	void UpdateBoundMatrix(D3DMATRIXHANDLE MatrixHandle);
+
 	// Light index map
 	std::unordered_map<DWORD, m_IDirect3DLight*> LightIndexMap;
 
